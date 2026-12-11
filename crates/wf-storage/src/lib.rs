@@ -1,16 +1,38 @@
-//! Content-Addressable Storage (CAS) interface for verified model blobs.
-//!
-//! Concrete disk CAS (hardlinks/reflinks) + SQLite chunk resume state is implemented in Stage 1.
+pub mod store;
+
+pub use store::{DownloadProgressRecord, InstalledModelRecord, LocalStore, RemoveSummary};
 
 use std::path::PathBuf;
 use thiserror::Error;
+use wf_crypto::CryptoError;
+use wf_schema::SchemaError;
 
 #[derive(Debug, Error)]
 pub enum StorageError {
     #[error("blob not found in local CAS: {0}")]
     NotFound(String),
-    #[error("integrity verification failed for {digest}")]
-    IntegrityMismatch { digest: String },
+
+    #[error("model not found in local store: {0}")]
+    ModelNotFound(String),
+
+    #[error("integrity verification failed for {digest}: {reason}")]
+    IntegrityMismatch { digest: String, reason: String },
+
+    #[error("invalid digest format: {0}")]
+    InvalidDigest(String),
+
+    #[error("schema validation error: {0}")]
+    Schema(#[from] SchemaError),
+
+    #[error("crypto error: {0}")]
+    Crypto(#[from] CryptoError),
+
+    #[error("database error: {0}")]
+    Database(#[from] sqlx::Error),
+
+    #[error("JSON error: {0}")]
+    Json(#[from] serde_json::Error),
+
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 }

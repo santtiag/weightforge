@@ -5,15 +5,34 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "WeightForge CLI (weightforge / wf) for inspecting, verifying, pulling, and serving open-weight models."
+description = "WeightForge CLI (weightforge / wf) for keygen, manifest init/sign/publish, search, inspect, pull, verify, list, and rm."
 
 [[bin]]
 name = "weightforge"
-path = "src/main.rs"
+path = "src/bin/weightforge.rs"
+
+[[bin]]
+name = "wf"
+path = "src/bin/wf.rs"
 
 [dependencies]
+chrono.workspace = true
 clap.workspace = true
+indicatif.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
 wf-core.workspace = true
 wf-crypto.workspace = true
 wf-schema.workspace = true
+wf-storage.workspace = true
+wf-transport.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tempfile.workspace = true
+wf-registry.workspace = true

@@ -5,8 +5,32 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Federated WeightForge Registry service (PostgreSQL 17 + IPFS metadata pinning + Transparency Log)."
+description = "Federated WeightForge Registry service (Axum REST API, PostgreSQL 17 + SQLite backends, IPFS pinning, Merkle Transparency Log)."
+
+[[bin]]
+name = "weightforge-registry"
+path = "src/main.rs"
 
 [dependencies]
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+blake3.workspace = true
+chrono.workspace = true
+clap.workspace = true
+hex.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
 wf-crypto.workspace = true
 wf-schema.workspace = true
+
+[dev-dependencies]
+tower.workspace = true

@@ -5,8 +5,18 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Local Content-Addressable Storage (CAS) and resumable chunk state interface."
+description = "Local Content-Addressable Storage (CAS), SQLite inventory/resume state, and hardlink model materialization."
 
 [dependencies]
+chrono.workspace = true
+dirs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
+wf-crypto.workspace = true
 wf-schema.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -26,4 +26,29 @@ pub enum CryptoError {
 
     #[error("no valid signature matched any trusted key")]
     VerificationFailed,
+
+    #[error("OS CSPRNG error: {0}")]
+    Rng(String),
+
+    #[error("invalid keyfile: {0}")]
+    InvalidKeyFile(String),
+
+    #[error("digest mismatch ({algorithm}): expected {expected}, got {actual}")]
+    DigestMismatch {
+        algorithm: &'static str,
+        expected: String,
+        actual: String,
+    },
+
+    #[error("trust document expired at {0}")]
+    TrustDocExpired(String),
+
+    #[error("no active non-revoked signing keys available in trust document")]
+    NoActiveTrustedKeys,
+
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+
+    #[error("JSON error: {0}")]
+    Json(#[from] serde_json::Error),
 }
