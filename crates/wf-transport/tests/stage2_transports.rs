@@ -332,4 +332,23 @@ async fn seeder_server_serves_cas_blob_with_http_range_and_status() {
     assert_eq!(status.status, "ok");
     assert_eq!(status.active_seeds, 1);
     assert_eq!(status.bytes_served, 10);
+
+    // Daemon models list endpoint returns JSON cleanly
+    let models_resp: serde_json::Value = client
+        .get(format!("http://{addr}/v1/daemon/models"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(models_resp["models"].is_array());
+
+    // Verify endpoint returns 422 for non-installed model
+    let verify_resp = client
+        .post(format!("http://{addr}/v1/daemon/verify/acme/missing/1.0.0"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(verify_resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }

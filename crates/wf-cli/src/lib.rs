@@ -245,6 +245,14 @@ pub enum Commands {
         #[arg(long, default_value_t = 2.0)]
         seed_ratio: f64,
     },
+
+    /// Display local WeightForge Web Dashboard connection details and launch instructions.
+    Ui {
+        #[arg(long, default_value_t = 3000)]
+        port: u16,
+        #[arg(long, default_value = "http://127.0.0.1:8787")]
+        daemon: String,
+    },
 }
 
 pub fn run_entrypoint() -> ExitCode {
@@ -817,6 +825,18 @@ pub async fn execute(cli: Cli) -> Result<(), String> {
             axum::serve(listener, app)
                 .await
                 .map_err(|e| format!("daemon error: {e}"))?;
+            Ok(())
+        }
+
+        Commands::Ui { port, daemon } => {
+            println!("WeightForge Web Dashboard");
+            println!("  Dashboard URL:  http://127.0.0.1:{port}");
+            println!("  Registry API:   {}", cli.registry);
+            println!("  Local Daemon:   {daemon}");
+            println!(
+                "  Dev command:    NEXT_PUBLIC_REGISTRY_URL={} NEXT_PUBLIC_DAEMON_URL={daemon} pnpm --dir web dev -p {port}",
+                cli.registry
+            );
             Ok(())
         }
     }

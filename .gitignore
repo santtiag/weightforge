@@ -8,6 +8,7 @@
 
 # Node / Web (Stage 3+)
 node_modules/
+.pnpm-store/
 .next/
 dist/
 out/

@@ -3,14 +3,16 @@ use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path as AxumPath, State};
 use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::Response;
-use axum::routing::get;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 use tokio::fs::File;
 use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _};
+use tower_http::cors::CorsLayer;
 use wf_storage::{ContentStore as _, LocalStore};
 
 #[derive(Debug, Clone)]
@@ -60,16 +62,101 @@ impl SeederState {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DaemonModelEntry {
+    pub namespace: String,
+    pub name: String,
+    pub version: String,
+    pub manifest_digest: String,
+    pub trust_tier: String,
+    pub materialized_dir: String,
+    pub installed_at: String,
+    pub seeding_enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DaemonModelsResponse {
+    pub models: Vec<DaemonModelEntry>,
+}
+
 /// Builds the local auto-seeding HTTP CAS + BEP 19 WebSeed router used by `weightforge daemon`.
 pub fn build_seeder_router(state: SeederState) -> Router {
     Router::new()
         .route("/v1/daemon/status", get(daemon_status))
+        .route("/v1/daemon/models", get(daemon_models))
+        .route(
+            "/v1/daemon/verify/{namespace}/{name}/{version}",
+            post(daemon_verify_model),
+        )
         .route("/v1/cas/blake3/{prefix}/{digest}", get(serve_cas_blob))
         .route(
             "/v1/models/{namespace}/{name}/{version}/{*path}",
             get(serve_model_file),
         )
+        .layer(CorsLayer::permissive())
         .with_state(state)
+}
+
+async fn daemon_models(State(state): State<SeederState>) -> Json<DaemonModelsResponse> {
+    let seeded: HashSet<String> = state
+        .store
+        .list_seeding_jobs()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|j| j.manifest_digest)
+        .collect();
+
+    let models = state
+        .store
+        .list_models()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|m| {
+            let seeding_enabled = seeded.contains(&m.manifest_digest);
+            DaemonModelEntry {
+                namespace: m.namespace,
+                name: m.name,
+                version: m.version,
+                manifest_digest: m.manifest_digest,
+                trust_tier: m.trust_tier,
+                materialized_dir: m.materialized_dir.to_string_lossy().to_string(),
+                installed_at: m.installed_at,
+                seeding_enabled,
+            }
+        })
+        .collect();
+
+    Json(DaemonModelsResponse { models })
+}
+
+async fn daemon_verify_model(
+    State(state): State<SeederState>,
+    AxumPath((namespace, name, version)): AxumPath<(String, String, String)>,
+) -> Response {
+    let reference = format!("{namespace}/{name}:{version}");
+    match state.store.verify_installed_model(&reference).await {
+        Ok((rec, files_verified)) => (
+            StatusCode::OK,
+            Json(serde_json::json!({
+                "status": "verified",
+                "model": reference,
+                "manifest_digest": rec.manifest_digest,
+                "files_verified": files_verified,
+            })),
+        )
+            .into_response(),
+        Err(err) => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(serde_json::json!({
+                "status": "failed",
+                "model": reference,
+                "error": err.to_string(),
+            })),
+        )
+            .into_response(),
+    }
 }
 
 async fn daemon_status(State(state): State<SeederState>) -> Json<DaemonStatusResponse> {

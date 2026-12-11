@@ -17,7 +17,10 @@ pub use ipfs::IpfsTransport;
 pub use modelscope::ModelScopeTransport;
 pub use ranker::{SourceScoreboard, SourceStats, locator_id, locator_kind};
 pub use s3::S3Transport;
-pub use seeder::{DaemonStatusResponse, SeederConfig, SeederState, build_seeder_router};
+pub use seeder::{
+    DaemonModelEntry, DaemonModelsResponse, DaemonStatusResponse, SeederConfig, SeederState,
+    build_seeder_router,
+};
 pub use torrent_meta::{TorrentFileEntry, TorrentMeta, create_torrent_v1};
 
 use async_trait::async_trait;
