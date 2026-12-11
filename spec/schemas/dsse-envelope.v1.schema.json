@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weightforge.org/schemas/dsse-envelope.v1.schema.json",
+  "title": "WeightForge DSSE Envelope v1",
+  "description": "Dead Simple Signing Envelope (DSSE v1) wrapping RFC 8785 JCS canonicalized WeightForge payloads.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["payloadType", "payload", "signatures"],
+  "properties": {
+    "payloadType": {
+      "type": "string",
+      "enum": [
+        "application/vnd.weightforge.manifest.v1+json",
+        "application/vnd.weightforge.sources.v1+json",
+        "application/vnd.weightforge.attestation.v1+json",
+        "application/vnd.weightforge.namespace-trust.v1+json",
+        "application/vnd.weightforge.denylist.v1+json"
+      ]
+    },
+    "payload": {
+      "type": "string",
+      "minLength": 1
+    },
+    "signatures": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["keyid", "sig"],
+        "properties": {
+          "keyid": {
+            "type": "string",
+            "pattern": "^wfkey:(ed25519|ecdsa-p256):[a-f0-9]{32}$"
+          },
+          "sig": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cert_chain_pem": {
+            "type": ["string", "null"]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "schema_version": "weightforge.sources/v1",
+  "manifest_digest": "blake3:7c4a8d09ca3762af61e59520943dc26494f8941b000000000000000000000000",
+  "updated_at": "2026-12-11T15:00:00Z",
+  "sources": [
+    {
+      "id": "hf-upstream",
+      "kind": "huggingface",
+      "repo_id": "Qwen/Qwen2.5-7B-Instruct-GGUF",
+      "revision": "bb46c15ee4bb56c58f3249fe0c9f7e3f44415d01",
+      "endpoint": "https://huggingface.co"
+    },
+    {
+      "id": "ms-upstream",
+      "kind": "modelscope",
+      "repo_id": "Qwen/Qwen2.5-7B-Instruct-GGUF",
+      "revision": "master",
+      "endpoint": "https://modelscope.cn"
+    },
+    {
+      "id": "bt-primary",
+      "kind": "bittorrent",
+      "infohash_v1": "0123456789abcdef0123456789abcdef01234567",
+      "infohash_v2": null,
+      "magnet_uri": "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+      "trackers": ["udp://tracker.weightforge.org:6969/announce"],
+      "webseeds": ["https://eu-west-1.mirror.weightforge.org/blobs/"]
+    },
+    {
+      "id": "ipfs-cluster",
+      "kind": "ipfs",
+      "root_cidv1": "bafybeihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku",
+      "gateways": ["https://ipfs.weightforge.org"]
+    },
+    {
+      "id": "mirror-eu-01",
+      "kind": "http_mirror",
+      "mirror_id": "mir_eu_fra_01",
+      "base_url": "https://eu-fra.mirror.example.org/v1/cas/",
+      "layout": "cas_blake3",
+      "supports_range": true,
+      "region": "eu-central"
+    },
+    {
+      "id": "s3-archive",
+      "kind": "s3",
+      "endpoint": "https://s3.eu-central-1.amazonaws.com",
+      "bucket": "weightforge-public-archive",
+      "prefix": "cas/blake3/",
+      "region": "eu-central-1",
+      "requester_pays": false
+    },
+    {
+      "id": "git-lfs-backup",
+      "kind": "git_lfs",
+      "repo_url": "https://git.example.org/models/qwen2.5-7b-gguf.git",
+      "commit_sha": "bb46c15ee4bb56c58f3249fe0c9f7e3f44415d01"
+    }
+  ]
+}

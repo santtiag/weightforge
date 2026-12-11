@@ -1,0 +1,109 @@
+{
+  "schema_version": "weightforge.manifest/v1",
+  "id": {
+    "namespace": "qwen",
+    "name": "qwen2.5-7b-instruct",
+    "version": "1.0.0-q4km",
+    "variant": "q4_k_m-gguf"
+  },
+  "created_at": "2026-12-11T12:30:00Z",
+  "publisher": {
+    "entity": "Qwen Team",
+    "namespace": "qwen",
+    "contact": "https://qwenlm.github.io",
+    "assertion_role": "upstream_publisher"
+  },
+  "model": {
+    "family": "qwen2",
+    "architecture": "Qwen2ForCausalLM",
+    "tasks": ["text-generation"],
+    "modalities_in": ["text"],
+    "modalities_out": ["text"],
+    "parameter_count": 7615616512,
+    "precision": "int4",
+    "quantization": "Q4_K_M",
+    "context_length": 32768,
+    "formats": ["gguf"],
+    "compatible_runtimes": ["ollama", "llama.cpp", "lmstudio"],
+    "languages": ["en", "zh", "es"]
+  },
+  "provenance": {
+    "base_model_digest": "blake3:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "upstream_sources": [
+      {
+        "platform": "huggingface",
+        "locator": "Qwen/Qwen2.5-7B-Instruct-GGUF",
+        "revision": "bb46c15ee4bb56c58f3249fe0c9f7e3f44415d01",
+        "observed_at": "2026-12-11T12:25:00Z"
+      }
+    ]
+  },
+  "license": {
+    "spdx_expression": "Apache-2.0",
+    "category": "osi_approved",
+    "license_file_path": "LICENSE",
+    "license_file_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "restrictions": {
+      "commercial_use": "allowed",
+      "threshold": null,
+      "maas_allowed": true,
+      "synthetic_data_for_non_derivative_models": "allowed",
+      "acceptable_use_policy_required": false,
+      "attribution_required": true,
+      "geographic_restrictions": []
+    }
+  },
+  "compliance": {
+    "eu_ai_act": {
+      "gpai_systemic_risk": false,
+      "training_compute_flops": null,
+      "training_data_summary_artifact": null
+    }
+  },
+  "model_card": {
+    "artifact_path": null,
+    "summary": "Quantized Q4_K_M GGUF build of Qwen 2.5 7B Instruct."
+  },
+  "totals": {
+    "artifact_count": 2,
+    "total_size_bytes": 4683075000
+  },
+  "artifacts": [
+    {
+      "path": "qwen2.5-7b-instruct-q4_k_m.gguf",
+      "size_bytes": 4683063643,
+      "media_type": "application/vnd.gguf",
+      "role": "weights",
+      "shard": null,
+      "digests": {
+        "blake3": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "blake3_bao_root": null,
+        "bao_chunk_group_log": null,
+        "ipfs_cidv1": null
+      },
+      "security": {
+        "format_safety": "safe_tensor_format",
+        "contains_executable_code": false
+      }
+    },
+    {
+      "path": "LICENSE",
+      "size_bytes": 11357,
+      "media_type": "text/plain",
+      "role": "license",
+      "shard": null,
+      "digests": {
+        "blake3": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "blake3_bao_root": null,
+        "bao_chunk_group_log": null,
+        "ipfs_cidv1": null
+      },
+      "security": {
+        "format_safety": "safe_tensor_format",
+        "contains_executable_code": false
+      }
+    }
+  ]
+}

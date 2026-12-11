@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weightforge.org/schemas/attestation.v1.schema.json",
+  "title": "WeightForge Attestation v1",
+  "description": "Signed statement asserting archivist witness ingestion, security scanning, enterprise approval, or compliance assessment.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "subject_digest",
+    "attestation_type",
+    "issued_at",
+    "issuer",
+    "claims"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "weightforge.attestation/v1"
+    },
+    "subject_digest": {
+      "type": "string",
+      "pattern": "^blake3:[a-f0-9]{64}$"
+    },
+    "attestation_type": {
+      "type": "string",
+      "enum": [
+        "archivist_witness",
+        "security_scan",
+        "enterprise_approval",
+        "compliance_assessment"
+      ]
+    },
+    "issued_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "issuer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entity", "key_id", "role"],
+      "properties": {
+        "entity": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "key_id": {
+          "type": "string",
+          "pattern": "^wfkey:(ed25519|ecdsa-p256):[a-f0-9]{32}$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["archivist", "security_scanner", "enterprise_approver", "compliance_auditor"]
+        }
+      }
+    },
+    "claims": {
+      "type": "object",
+      "minProperties": 1
+    }
+  }
+}

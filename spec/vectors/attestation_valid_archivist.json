@@ -1,0 +1,18 @@
+{
+  "schema_version": "weightforge.attestation/v1",
+  "subject_digest": "blake3:7c4a8d09ca3762af61e59520943dc26494f8941b000000000000000000000000",
+  "attestation_type": "archivist_witness",
+  "issued_at": "2026-12-11T15:10:00Z",
+  "issuer": {
+    "entity": "European Open Model Archive",
+    "key_id": "wfkey:ed25519:0123456789abcdef0123456789abcdef",
+    "role": "archivist"
+  },
+  "claims": {
+    "upstream_platform": "huggingface",
+    "upstream_locator": "Qwen/Qwen2.5-7B-Instruct-GGUF",
+    "upstream_revision": "bb46c15ee4bb56c58f3249fe0c9f7e3f44415d01",
+    "verified_artifact_count": 2,
+    "all_digests_matched": true
+  }
+}

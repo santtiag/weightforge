@@ -1,0 +1,32 @@
+# Rust build artifacts
+/target
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Node / Web (Stage 3+)
+node_modules/
+.next/
+dist/
+out/
+
+# Python SDK (Stage 2+)
+__pycache__/
+.venv/
+*.pyc
+*.pyo
+*.egg-info/
+.pytest_cache/
+
+# Local dev infra persistent volumes
+deploy/.data/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/

@@ -1,0 +1,20 @@
+[package]
+name = "wf-schema"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "WeightForge schemas, RFC 8785 JCS canonicalization, and manifest/source/trust invariants."
+
+[dependencies]
+chrono.workspace = true
+regex.workspace = true
+ryu.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+jsonschema.workspace = true

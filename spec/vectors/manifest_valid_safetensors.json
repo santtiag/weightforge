@@ -1,0 +1,149 @@
+{
+  "schema_version": "weightforge.manifest/v1",
+  "id": {
+    "namespace": "meta",
+    "name": "llama-3.3-70b-instruct",
+    "version": "1.0.0",
+    "variant": "bf16-safetensors"
+  },
+  "created_at": "2026-12-11T12:00:00Z",
+  "publisher": {
+    "entity": "Meta Platforms, Inc.",
+    "namespace": "meta",
+    "contact": "https://llama.meta.com",
+    "assertion_role": "upstream_publisher"
+  },
+  "model": {
+    "family": "llama3",
+    "architecture": "LlamaForCausalLM",
+    "tasks": ["text-generation"],
+    "modalities_in": ["text"],
+    "modalities_out": ["text"],
+    "parameter_count": 70600000000,
+    "precision": "bf16",
+    "quantization": null,
+    "context_length": 131072,
+    "formats": ["safetensors"],
+    "compatible_runtimes": ["vllm", "transformers", "tgi", "llama.cpp"],
+    "languages": ["en", "es", "fr", "de", "it", "pt", "hi", "th"]
+  },
+  "provenance": {
+    "base_model_digest": null,
+    "upstream_sources": [
+      {
+        "platform": "huggingface",
+        "locator": "meta-llama/Llama-3.3-70B-Instruct",
+        "revision": "6f6073b423013f6a7d4d9f39144961bfbfbc386b",
+        "observed_at": "2026-12-11T11:55:00Z"
+      }
+    ]
+  },
+  "license": {
+    "spdx_expression": "LicenseRef-Llama-3.3-Community",
+    "category": "source_available_restricted",
+    "license_file_path": "LICENSE",
+    "license_file_sha256": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+    "restrictions": {
+      "commercial_use": "restricted",
+      "threshold": {
+        "metric": "monthly_active_users",
+        "limit": 700000000,
+        "clause_ref": "Section 2"
+      },
+      "maas_allowed": true,
+      "synthetic_data_for_non_derivative_models": "prohibited",
+      "acceptable_use_policy_required": true,
+      "attribution_required": true,
+      "geographic_restrictions": []
+    }
+  },
+  "compliance": {
+    "eu_ai_act": {
+      "gpai_systemic_risk": false,
+      "training_compute_flops": null,
+      "training_data_summary_artifact": "compliance/eu-ai-act-training-summary.json"
+    }
+  },
+  "model_card": {
+    "artifact_path": "README.md",
+    "summary": "Multilingual 70B instruction-tuned large language model."
+  },
+  "totals": {
+    "artifact_count": 4,
+    "total_size_bytes": 9964341248
+  },
+  "artifacts": [
+    {
+      "path": "model-00001-of-00002.safetensors",
+      "size_bytes": 4982162064,
+      "media_type": "application/vnd.safetensors",
+      "role": "weights",
+      "shard": { "index": 1, "total": 2 },
+      "digests": {
+        "blake3": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "blake3_bao_root": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+        "bao_chunk_group_log": 6,
+        "ipfs_cidv1": "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"
+      },
+      "security": {
+        "format_safety": "safe_tensor_format",
+        "contains_executable_code": false
+      }
+    },
+    {
+      "path": "model-00002-of-00002.safetensors",
+      "size_bytes": 4982162064,
+      "media_type": "application/vnd.safetensors",
+      "role": "weights",
+      "shard": { "index": 2, "total": 2 },
+      "digests": {
+        "blake3": "1111111111111111111111111111111111111111111111111111111111111111",
+        "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "blake3_bao_root": null,
+        "bao_chunk_group_log": null,
+        "ipfs_cidv1": null
+      },
+      "security": {
+        "format_safety": "safe_tensor_format",
+        "contains_executable_code": false
+      }
+    },
+    {
+      "path": "LICENSE",
+      "size_bytes": 7639,
+      "media_type": "text/plain",
+      "role": "license",
+      "shard": null,
+      "digests": {
+        "blake3": "3333333333333333333333333333333333333333333333333333333333333333",
+        "sha256": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+        "blake3_bao_root": null,
+        "bao_chunk_group_log": null,
+        "ipfs_cidv1": null
+      },
+      "security": {
+        "format_safety": "safe_tensor_format",
+        "contains_executable_code": false
+      }
+    },
+    {
+      "path": "README.md",
+      "size_bytes": 9481,
+      "media_type": "text/markdown",
+      "role": "model_card",
+      "shard": null,
+      "digests": {
+        "blake3": "4444444444444444444444444444444444444444444444444444444444444444",
+        "sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+        "blake3_bao_root": null,
+        "bao_chunk_group_log": null,
+        "ipfs_cidv1": null
+      },
+      "security": {
+        "format_safety": "safe_tensor_format",
+        "contains_executable_code": false
+      }
+    }
+  ]
+}

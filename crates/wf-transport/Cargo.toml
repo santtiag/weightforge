@@ -1,0 +1,12 @@
+[package]
+name = "wf-transport"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Pluggable multi-source transport adapters (Hugging Face, BitTorrent/librqbit, IPFS, HTTP mirrors, S3)."
+
+[dependencies]
+thiserror.workspace = true
+wf-schema.workspace = true

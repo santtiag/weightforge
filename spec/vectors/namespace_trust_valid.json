@@ -1,0 +1,26 @@
+{
+  "schema_version": "weightforge.namespace-trust/v1",
+  "namespace": "qwen",
+  "version": 1,
+  "updated_at": "2026-12-11T12:00:00Z",
+  "expires_at": "2027-12-11T12:00:00Z",
+  "root_keys": [
+    {
+      "key_id": "wfkey:ed25519:0123456789abcdef0123456789abcdef",
+      "algorithm": "ed25519",
+      "public_key_b64": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "not_before": "2026-01-01T00:00:00Z",
+      "not_after": "2029-01-01T00:00:00Z"
+    }
+  ],
+  "publisher_keys": [
+    {
+      "key_id": "wfkey:ed25519:fedcba9876543210fedcba9876543210",
+      "algorithm": "ed25519",
+      "public_key_b64": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=",
+      "not_before": "2026-01-01T00:00:00Z",
+      "not_after": "2027-06-01T00:00:00Z"
+    }
+  ],
+  "revoked_key_ids": []
+}

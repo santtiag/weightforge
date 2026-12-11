@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weightforge.org/schemas/sources.v1.schema.json",
+  "title": "WeightForge SourceBundle v1",
+  "description": "Mutable, independently signed source locators bound to an immutable manifest_digest.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "manifest_digest", "updated_at", "sources"],
+  "properties": {
+    "schema_version": {
+      "const": "weightforge.sources/v1"
+    },
+    "manifest_digest": {
+      "type": "string",
+      "pattern": "^blake3:[a-f0-9]{64}$"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "kind", "repo_id", "revision"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "kind": { "const": "huggingface" },
+              "repo_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+              "revision": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "endpoint": { "type": ["string", "null"], "format": "uri" }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "kind", "repo_id", "revision"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "kind": { "const": "modelscope" },
+              "repo_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+              "revision": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "endpoint": { "type": ["string", "null"], "format": "uri" }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "kind", "magnet_uri", "trackers", "webseeds"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "kind": { "const": "bittorrent" },
+              "infohash_v1": { "type": ["string", "null"], "pattern": "^[a-f0-9]{40}$" },
+              "infohash_v2": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },
+              "magnet_uri": { "type": "string", "pattern": "^magnet:\\?" },
+              "trackers": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 }
+              },
+              "webseeds": {
+                "type": "array",
+                "items": { "type": "string", "format": "uri" }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "kind", "root_cidv1", "gateways"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "kind": { "const": "ipfs" },
+              "root_cidv1": { "type": "string", "minLength": 10, "maxLength": 128 },
+              "gateways": {
+                "type": "array",
+                "items": { "type": "string", "format": "uri" }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "kind", "mirror_id", "base_url", "layout", "supports_range"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "kind": { "const": "http_mirror" },
+              "mirror_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "base_url": { "type": "string", "format": "uri" },
+              "layout": { "type": "string", "enum": ["cas_blake3", "cas_sha256", "path_tree"] },
+              "supports_range": { "type": "boolean" },
+              "region": { "type": ["string", "null"], "maxLength": 64 }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "kind", "endpoint", "bucket", "prefix", "requester_pays"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "kind": { "const": "s3" },
+              "endpoint": { "type": "string", "format": "uri" },
+              "bucket": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "prefix": { "type": "string", "maxLength": 512 },
+              "region": { "type": ["string", "null"], "maxLength": 64 },
+              "requester_pays": { "type": "boolean" }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "kind", "repo_url", "commit_sha"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "kind": { "const": "git_lfs" },
+              "repo_url": { "type": "string", "format": "uri" },
+              "commit_sha": { "type": "string", "pattern": "^[a-f0-9]{40}$" }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

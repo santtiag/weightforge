@@ -1,0 +1,19 @@
+[package]
+name = "wf-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "WeightForge CLI (weightforge / wf) for inspecting, verifying, pulling, and serving open-weight models."
+
+[[bin]]
+name = "weightforge"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+serde_json.workspace = true
+wf-core.workspace = true
+wf-crypto.workspace = true
+wf-schema.workspace = true

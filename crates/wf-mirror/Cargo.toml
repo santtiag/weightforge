@@ -1,0 +1,13 @@
+[package]
+name = "wf-mirror"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "WeightForge community and enterprise mirror node daemon with Proof-of-Availability (PoA)."
+
+[dependencies]
+wf-crypto.workspace = true
+wf-schema.workspace = true
+wf-storage.workspace = true

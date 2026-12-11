@@ -1,0 +1,12 @@
+[package]
+name = "wf-registry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Federated WeightForge Registry service (PostgreSQL 17 + IPFS metadata pinning + Transparency Log)."
+
+[dependencies]
+wf-crypto.workspace = true
+wf-schema.workspace = true

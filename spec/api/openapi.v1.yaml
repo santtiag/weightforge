@@ -1,0 +1,554 @@
+openapi: 3.1.0
+info:
+  title: WeightForge Federated Registry API
+  version: 1.0.0
+  license:
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+  description: |
+    Federated, content-addressed registry API for discovering, publishing, and verifying
+    open-weight AI models, signed source bundles, attestations, and namespace trust documents.
+servers:
+  - url: https://registry.weightforge.org
+    description: Primary federated registry
+  - url: http://localhost:8080
+    description: Local development registry
+paths:
+  /v1/health:
+    get:
+      operationId: getHealth
+      summary: Service health and federation node identity
+      responses:
+        '200':
+          description: Healthy registry node
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, version, node_id]
+                properties:
+                  status:
+                    type: string
+                    enum: [ok, degraded]
+                  version:
+                    type: string
+                  node_id:
+                    type: string
+                  ipfs_connected:
+                    type: boolean
+
+  /v1/models:
+    get:
+      operationId: searchModels
+      summary: Search and filter indexed open-weight models
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: namespace
+          in: query
+          schema:
+            type: string
+        - name: license_category
+          in: query
+          schema:
+            type: string
+            enum: [osi_approved, source_available_restricted, rail, research_only, custom, unknown]
+        - name: format
+          in: query
+          schema:
+            type: string
+        - name: runtime
+          in: query
+          schema:
+            type: string
+        - name: safe_only
+          in: query
+          description: Exclude models containing unsafe_pickle artifacts
+          schema:
+            type: boolean
+            default: false
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Paginated model search results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModelSummary'
+                  next_cursor:
+                    type: [string, 'null']
+
+  /v1/models/{namespace}/{name}:
+    get:
+      operationId: getModel
+      summary: Retrieve model metadata and release history
+      parameters:
+        - $ref: '#/components/parameters/Namespace'
+        - $ref: '#/components/parameters/ModelName'
+      responses:
+        '200':
+          description: Model details and releases
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/models/{namespace}/{name}/releases:
+    post:
+      operationId: publishRelease
+      summary: Publish a DSSE-signed ModelManifest release
+      parameters:
+        - $ref: '#/components/parameters/Namespace'
+        - $ref: '#/components/parameters/ModelName'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DsseEnvelope'
+      responses:
+        '201':
+          description: Release accepted and indexed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [manifest_digest, log_index]
+                properties:
+                  manifest_digest:
+                    type: string
+                  ipfs_cid:
+                    type: [string, 'null']
+                  log_index:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /v1/models/{namespace}/{name}/releases/{version}:
+    get:
+      operationId: getRelease
+      summary: Resolve a specific semantic version to its signed manifest envelope and trust summary
+      parameters:
+        - $ref: '#/components/parameters/Namespace'
+        - $ref: '#/components/parameters/ModelName'
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Signed manifest envelope and verification context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseResolution'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/manifests/{digest}:
+    get:
+      operationId: getManifestByDigest
+      summary: Fetch an immutable signed manifest envelope by content digest (blake3:...)
+      parameters:
+        - $ref: '#/components/parameters/Digest'
+      responses:
+        '200':
+          description: Immutable DSSE manifest envelope
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: public, max-age=31536000, immutable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DsseEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/sources/{digest}:
+    get:
+      operationId: getSources
+      summary: Retrieve ranked SourceBundles for an immutable manifest digest
+      parameters:
+        - $ref: '#/components/parameters/Digest'
+      responses:
+        '200':
+          description: Signed SourceBundle envelopes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [manifest_digest, bundles]
+                properties:
+                  manifest_digest:
+                    type: string
+                  bundles:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DsseEnvelope'
+    post:
+      operationId: submitSources
+      summary: Submit a signed SourceBundle advertising mirrors, torrents, or gateways
+      parameters:
+        - $ref: '#/components/parameters/Digest'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DsseEnvelope'
+      responses:
+        '201':
+          description: SourceBundle accepted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /v1/attestations/{digest}:
+    get:
+      operationId: listAttestations
+      summary: List signed attestations (archivist witnesses, security scans, compliance) for a manifest
+      parameters:
+        - $ref: '#/components/parameters/Digest'
+      responses:
+        '200':
+          description: Attestation envelopes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subject_digest, attestations]
+                properties:
+                  subject_digest:
+                    type: string
+                  attestations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DsseEnvelope'
+    post:
+      operationId: submitAttestation
+      summary: Submit a signed attestation envelope
+      parameters:
+        - $ref: '#/components/parameters/Digest'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DsseEnvelope'
+      responses:
+        '201':
+          description: Attestation accepted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /v1/namespaces/{namespace}/trust:
+    get:
+      operationId: getNamespaceTrust
+      summary: Retrieve the signed NamespaceTrustDoc (TUF-lite keys and revocations)
+      parameters:
+        - $ref: '#/components/parameters/Namespace'
+      responses:
+        '200':
+          description: Signed NamespaceTrustDoc envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DsseEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateNamespaceTrust
+      summary: Publish a monotonically newer root-signed NamespaceTrustDoc
+      parameters:
+        - $ref: '#/components/parameters/Namespace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DsseEnvelope'
+      responses:
+        '200':
+          description: NamespaceTrustDoc updated
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /v1/federation/checkpoint:
+    get:
+      operationId: getFederationCheckpoint
+      summary: Retrieve the latest signed Merkle Transparency Log checkpoint
+      responses:
+        '200':
+          description: Signed checkpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransparencyCheckpoint'
+
+  /v1/federation/log:
+    get:
+      operationId: getFederationLog
+      summary: Paginate append-only transparency log entries for federated mirror sync
+      parameters:
+        - name: since
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        '200':
+          description: Log entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries]
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      required: [index, timestamp, entry_type, digest]
+                      properties:
+                        index:
+                          type: integer
+                        timestamp:
+                          type: string
+                          format: date-time
+                        entry_type:
+                          type: string
+                        digest:
+                          type: string
+
+  /v1/mirrors:
+    get:
+      operationId: listMirrors
+      summary: List registered community and enterprise mirror nodes with PoA reputation scores
+      responses:
+        '200':
+          description: Mirror directory
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mirrors]
+                properties:
+                  mirrors:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MirrorInfo'
+
+components:
+  parameters:
+    Namespace:
+      name: namespace
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9][a-z0-9._-]{0,63}$'
+    ModelName:
+      name: name
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9][a-z0-9._-]{0,127}$'
+    Digest:
+      name: digest
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^blake3:[a-f0-9]{64}$'
+
+  schemas:
+    DsseEnvelope:
+      type: object
+      required: [payloadType, payload, signatures]
+      properties:
+        payloadType:
+          type: string
+        payload:
+          type: string
+        signatures:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [keyid, sig]
+            properties:
+              keyid:
+                type: string
+              sig:
+                type: string
+              cert_chain_pem:
+                type: [string, 'null']
+
+    ModelSummary:
+      type: object
+      required: [namespace, name, latest_version, latest_digest, license_spdx, license_category, parameter_count, formats, trust_tier]
+      properties:
+        namespace:
+          type: string
+        name:
+          type: string
+        latest_version:
+          type: string
+        latest_digest:
+          type: string
+        license_spdx:
+          type: string
+        license_category:
+          type: string
+        parameter_count:
+          type: integer
+        formats:
+          type: array
+          items:
+            type: string
+        trust_tier:
+          type: string
+          enum: [verified_publisher, community_archive, unverified]
+
+    ModelDetail:
+      type: object
+      required: [namespace, name, releases]
+      properties:
+        namespace:
+          type: string
+        name:
+          type: string
+        releases:
+          type: array
+          items:
+            type: object
+            required: [version, manifest_digest, created_at, total_size_bytes]
+            properties:
+              version:
+                type: string
+              manifest_digest:
+                type: string
+              created_at:
+                type: string
+                format: date-time
+              total_size_bytes:
+                type: integer
+
+    ReleaseResolution:
+      type: object
+      required: [manifest_digest, trust_tier, envelope]
+      properties:
+        manifest_digest:
+          type: string
+        trust_tier:
+          type: string
+          enum: [verified_publisher, community_archive, unverified]
+        ipfs_cid:
+          type: [string, 'null']
+        envelope:
+          $ref: '#/components/schemas/DsseEnvelope'
+
+    TransparencyCheckpoint:
+      type: object
+      required: [tree_size, root_hash_blake3, timestamp, node_signature]
+      properties:
+        tree_size:
+          type: integer
+        root_hash_blake3:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        node_signature:
+          type: string
+
+    MirrorInfo:
+      type: object
+      required: [mirror_id, base_url, region, uptime_score, poa_score, status]
+      properties:
+        mirror_id:
+          type: string
+        base_url:
+          type: string
+          format: uri
+        region:
+          type: string
+        uptime_score:
+          type: number
+        poa_score:
+          type: number
+        status:
+          type: string
+          enum: [healthy, degraded, suspended]
+
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+
+  responses:
+    BadRequest:
+      description: Invalid request or schema/signature validation failure
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing or unauthorized signature/credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Release version or trust document version conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
