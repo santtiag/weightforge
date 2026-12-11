@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "weightforge"
+version = "0.1.0"
+description = "WeightForge Python SDK — verified open-weight model discovery, pulls, and Transformers/vLLM/Ollama integrations."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+transformers = ["transformers>=4.45.0", "safetensors>=0.4.0"]
+vllm = ["vllm>=0.6.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

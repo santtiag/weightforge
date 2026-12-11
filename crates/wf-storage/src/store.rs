@@ -8,6 +8,19 @@ use wf_crypto::{DualDigest, hash_file_dual, manifest_digest, verify_file_dual};
 use wf_schema::{DsseEnvelopeV1, ModelManifestV1, jcs};
 
 const MIGRATION_0001: &str = include_str!("../migrations/0001_local_store.sql");
+const MIGRATION_0002: &str = include_str!("../migrations/0002_seeding.sql");
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SeedingJobRecord {
+    pub manifest_digest: String,
+    pub namespace: String,
+    pub name: String,
+    pub version: String,
+    pub enabled: bool,
+    pub seed_ratio: f64,
+    pub bytes_uploaded: u64,
+    pub updated_at: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstalledModelRecord {
@@ -81,6 +94,7 @@ impl LocalStore {
             .await?;
 
         sqlx::raw_sql(MIGRATION_0001).execute(&pool).await?;
+        sqlx::raw_sql(MIGRATION_0002).execute(&pool).await?;
 
         Ok(Self { root, pool })
     }
@@ -305,10 +319,11 @@ impl LocalStore {
         Ok((digest, size, target))
     }
 
-    /// Materializes a verified model into `<root>/models/<ns>/<name>/<version>/` using hardlinks to CAS blobs.
-    pub async fn materialize_model(
+    /// Materializes a verified model (or selected artifact subset) into `<root>/models/<ns>/<name>/<version>/`.
+    pub async fn materialize_model_subset(
         &self,
         manifest: &ModelManifestV1,
+        selected_paths: Option<&HashSet<String>>,
         envelope: Option<&DsseEnvelopeV1>,
         trust_tier: &str,
     ) -> Result<PathBuf, StorageError> {
@@ -325,6 +340,11 @@ impl LocalStore {
         std::fs::create_dir_all(&model_dir)?;
 
         for artifact in &manifest.artifacts {
+            if let Some(filter) = selected_paths {
+                if !filter.contains(&artifact.path) {
+                    continue;
+                }
+            }
             let blob = self.blob_path(&artifact.digests.blake3)?;
             if !blob.exists() {
                 return Err(StorageError::NotFound(artifact.digests.blake3.clone()));
@@ -384,6 +404,72 @@ impl LocalStore {
         .await?;
 
         Ok(model_dir)
+    }
+
+    /// Materializes a verified model into `<root>/models/<ns>/<name>/<version>/` using hardlinks to CAS blobs.
+    pub async fn materialize_model(
+        &self,
+        manifest: &ModelManifestV1,
+        envelope: Option<&DsseEnvelopeV1>,
+        trust_tier: &str,
+    ) -> Result<PathBuf, StorageError> {
+        self.materialize_model_subset(manifest, None, envelope, trust_tier)
+            .await
+    }
+
+    /// Registers an installed model for background auto-seeding by `weightforge daemon`.
+    pub async fn enable_seeding(
+        &self,
+        manifest_digest: &str,
+        namespace: &str,
+        name: &str,
+        version: &str,
+        seed_ratio: f64,
+    ) -> Result<(), StorageError> {
+        let now = Utc::now().to_rfc3339();
+        sqlx::query(
+            "INSERT INTO seeding_jobs (
+                manifest_digest, namespace, name, version, enabled, seed_ratio, bytes_uploaded, updated_at
+             ) VALUES (?, ?, ?, ?, 1, ?, 0, ?)
+             ON CONFLICT(manifest_digest) DO UPDATE SET
+                enabled = 1,
+                seed_ratio = excluded.seed_ratio,
+                updated_at = excluded.updated_at",
+        )
+        .bind(manifest_digest)
+        .bind(namespace)
+        .bind(name)
+        .bind(version)
+        .bind(seed_ratio)
+        .bind(&now)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn list_seeding_jobs(&self) -> Result<Vec<SeedingJobRecord>, StorageError> {
+        let rows = sqlx::query_as::<_, (String, String, String, String, i64, f64, i64, String)>(
+            "SELECT manifest_digest, namespace, name, version, enabled, seed_ratio, bytes_uploaded, updated_at
+             FROM seeding_jobs
+             WHERE enabled = 1
+             ORDER BY updated_at DESC",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|r| SeedingJobRecord {
+                manifest_digest: r.0,
+                namespace: r.1,
+                name: r.2,
+                version: r.3,
+                enabled: r.4 != 0,
+                seed_ratio: r.5,
+                bytes_uploaded: r.6 as u64,
+                updated_at: r.7,
+            })
+            .collect())
     }
 
     pub async fn list_models(&self) -> Result<Vec<InstalledModelRecord>, StorageError> {

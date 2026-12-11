@@ -1,6 +1,8 @@
 pub mod store;
 
-pub use store::{DownloadProgressRecord, InstalledModelRecord, LocalStore, RemoveSummary};
+pub use store::{
+    DownloadProgressRecord, InstalledModelRecord, LocalStore, RemoveSummary, SeedingJobRecord,
+};
 
 use std::path::PathBuf;
 use thiserror::Error;

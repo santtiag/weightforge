@@ -173,6 +173,7 @@ async fn e2e_full_lifecycle_publish_search_pull_verify_tamper_and_gc() {
     execute(Cli {
         registry: reg_url.clone(),
         home: Some(wf_home.clone()),
+        json: false,
         command: Commands::Keygen {
             out: key_path.clone(),
             namespace: Some("acme".to_string()),
@@ -186,6 +187,7 @@ async fn e2e_full_lifecycle_publish_search_pull_verify_tamper_and_gc() {
     execute(Cli {
         registry: reg_url.clone(),
         home: Some(wf_home.clone()),
+        json: false,
         command: Commands::Init {
             dir: model_src.clone(),
             namespace: "acme".to_string(),
@@ -211,6 +213,7 @@ async fn e2e_full_lifecycle_publish_search_pull_verify_tamper_and_gc() {
     execute(Cli {
         registry: reg_url.clone(),
         home: Some(wf_home.clone()),
+        json: false,
         command: Commands::Sign {
             input: manifest_path.clone(),
             key: key_path.clone(),
@@ -249,6 +252,7 @@ async fn e2e_full_lifecycle_publish_search_pull_verify_tamper_and_gc() {
     execute(Cli {
         registry: reg_url.clone(),
         home: Some(wf_home.clone()),
+        json: false,
         command: Commands::Publish {
             envelope: env_path.clone(),
             sources: Some(sources_env_path.clone()),
@@ -285,6 +289,9 @@ async fn e2e_full_lifecycle_publish_search_pull_verify_tamper_and_gc() {
             preferred_source: None,
             hf_token: None,
             bt_peer_timeout: Duration::ZERO,
+            concurrency: 4,
+            shard_globs: vec![],
+            auto_seed: false,
         },
     )
     .await
@@ -297,6 +304,7 @@ async fn e2e_full_lifecycle_publish_search_pull_verify_tamper_and_gc() {
     execute(Cli {
         registry: reg_url.clone(),
         home: Some(wf_home.clone()),
+        json: false,
         command: Commands::Verify {
             reference: "acme/demo-llm:1.0.0".to_string(),
         },
@@ -320,6 +328,7 @@ async fn e2e_full_lifecycle_publish_search_pull_verify_tamper_and_gc() {
     let verify_err = execute(Cli {
         registry: reg_url.clone(),
         home: Some(wf_home.clone()),
+        json: false,
         command: Commands::Verify {
             reference: "acme/demo-llm:1.0.0".to_string(),
         },
@@ -428,11 +437,13 @@ async fn e2e_corrupted_source_rejected_and_fails_over_to_honest_source() {
             preferred_source: None,
             hf_token: None,
             bt_peer_timeout: Duration::ZERO,
+            concurrency: 4,
+            shard_globs: vec![],
+            auto_seed: false,
         },
     )
     .await
-    .err()
-    .expect("corrupt-only pull must fail");
+    .expect_err("corrupt-only pull must fail");
     assert!(err.contains("integrity"));
     assert!(
         !store
@@ -468,6 +479,9 @@ async fn e2e_corrupted_source_rejected_and_fails_over_to_honest_source() {
             preferred_source: None,
             hf_token: None,
             bt_peer_timeout: Duration::ZERO,
+            concurrency: 4,
+            shard_globs: vec![],
+            auto_seed: false,
         },
     )
     .await
@@ -551,6 +565,9 @@ async fn e2e_bittorrent_init_and_webseed_pull_with_range_resume() {
             preferred_source: Some("bittorrent".to_string()),
             hf_token: None,
             bt_peer_timeout: Duration::ZERO,
+            concurrency: 4,
+            shard_globs: vec![],
+            auto_seed: false,
         },
     )
     .await

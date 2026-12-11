@@ -16,8 +16,10 @@ name = "wf"
 path = "src/bin/wf.rs"
 
 [dependencies]
+axum.workspace = true
 chrono.workspace = true
 clap.workspace = true
+glob.workspace = true
 indicatif.workspace = true
 regex.workspace = true
 reqwest.workspace = true

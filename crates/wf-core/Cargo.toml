@@ -5,9 +5,22 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "WeightForge core orchestration domain types and verification policy engine."
+description = "WeightForge core orchestration, trust/pull policies, runtime exporters (Ollama, HF, vLLM, llama.cpp, LM Studio), and OpenAI-compatible serve."
 
 [dependencies]
+axum.workspace = true
+chrono.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
 wf-crypto.workspace = true
 wf-schema.workspace = true
+wf-storage.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tower.workspace = true

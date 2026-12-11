@@ -1,0 +1,16 @@
+{
+  "name": "@weightforge/sdk",
+  "version": "0.1.0",
+  "description": "WeightForge TypeScript/JavaScript SDK — RFC 8785 JCS, DSSE Ed25519 verification, and federated Registry client.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test test/sdk.test.ts"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

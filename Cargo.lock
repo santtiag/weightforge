@@ -1305,6 +1305,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "glob"
+version = "0.3.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0cc23270f6e1808e30a928bdc84dea0b9b4136a8bc82338574f23baf47bbd280"
+
+[[package]]
 name = "gloo-timers"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4632,6 +4638,7 @@ dependencies = [
  "axum",
  "chrono",
  "clap",
+ "glob",
  "indicatif",
  "regex",
  "reqwest 0.12.28",
@@ -4653,9 +4660,20 @@ dependencies = [
 name = "wf-core"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "chrono",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tracing",
  "wf-crypto",
  "wf-schema",
+ "wf-storage",
 ]
 
 [[package]]
@@ -4750,9 +4768,12 @@ dependencies = [
  "axum",
  "bytes",
  "futures",
+ "glob",
  "hex 0.4.3",
  "librqbit",
  "reqwest 0.12.28",
+ "serde",
+ "serde_json",
  "sha1",
  "tempfile",
  "thiserror 2.0.21",
@@ -4760,6 +4781,7 @@ dependencies = [
  "tracing",
  "wf-crypto",
  "wf-schema",
+ "wf-storage",
 ]
 
 [[package]]

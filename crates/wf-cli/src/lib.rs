@@ -3,13 +3,19 @@ pub mod init;
 pub mod pull;
 
 use chrono::{Duration, Utc};
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use client::RegistryClient;
 use init::{InitOptions, build_manifest_from_dir};
 use pull::{PullOptions, execute_pull};
+use serde_json::json;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use wf_core::PullPolicy;
+use tokio::net::TcpListener;
+use wf_core::{
+    ExportRuntime, PullPolicy, ServeBackend, ServeState, build_openai_router,
+    export_installed_model,
+};
 use wf_crypto::{
     PublicKeyRef, SigningKeypair, add_signature, decode_payload, manifest_digest, sign_jcs,
     verify_envelope,
@@ -20,6 +26,34 @@ use wf_schema::{
     PAYLOAD_TYPE_NAMESPACE_TRUST, PAYLOAD_TYPE_SOURCES, SourceBundleV1, TrustKeyEntry, jcs,
 };
 use wf_storage::LocalStore;
+use wf_transport::{SeederConfig, SeederState, build_seeder_router};
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum CliExportRuntime {
+    Ollama,
+    Huggingface,
+    Vllm,
+    Llamacpp,
+    Lmstudio,
+}
+
+impl From<CliExportRuntime> for ExportRuntime {
+    fn from(v: CliExportRuntime) -> Self {
+        match v {
+            CliExportRuntime::Ollama => ExportRuntime::Ollama,
+            CliExportRuntime::Huggingface => ExportRuntime::Huggingface,
+            CliExportRuntime::Vllm => ExportRuntime::Vllm,
+            CliExportRuntime::Llamacpp => ExportRuntime::Llamacpp,
+            CliExportRuntime::Lmstudio => ExportRuntime::Lmstudio,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum CliServeBackend {
+    Echo,
+    Proxy,
+}
 
 #[derive(Debug, Parser)]
 #[command(
@@ -41,6 +75,10 @@ pub struct Cli {
     #[arg(long, global = true, env = "WEIGHTFORGE_HOME")]
     pub home: Option<PathBuf>,
 
+    /// Emit machine-readable JSON output for SDKs and automation.
+    #[arg(long, global = true, default_value_t = false)]
+    pub json: bool,
+
     #[command(subcommand)]
     pub command: Commands,
 }
@@ -49,20 +87,16 @@ pub struct Cli {
 pub enum Commands {
     /// Generate a new Ed25519 signing keypair (0600) and optional self-signed NamespaceTrustDoc.
     Keygen {
-        /// Output path for the generated keyfile JSON.
         #[arg(long, default_value = "weightforge.key.json")]
         out: PathBuf,
-        /// Optional namespace to emit an initial self-signed NamespaceTrustDoc envelope.
         #[arg(long)]
         namespace: Option<String>,
-        /// Output path for the optional NamespaceTrustDoc DSSE envelope.
         #[arg(long)]
         trust_out: Option<PathBuf>,
     },
 
     /// Scan a model directory, compute dual BLAKE3 + SHA-256 digests, and emit a ModelManifest v1 JSON.
     Init {
-        /// Directory containing model weights, tokenizer, license, and model card.
         dir: PathBuf,
         #[arg(long)]
         namespace: String,
@@ -84,10 +118,8 @@ pub enum Commands {
         precision: String,
         #[arg(long = "runtime")]
         runtimes: Vec<String>,
-        /// Output path for the generated manifest JSON.
         #[arg(long, default_value = "manifest.json")]
         out: PathBuf,
-        /// Also generate a BEP-3 .torrent file and SourceBundle v1 JSON.
         #[arg(long)]
         torrent: bool,
         #[arg(long = "tracker")]
@@ -98,30 +130,22 @@ pub enum Commands {
 
     /// Sign a WeightForge JSON document (canonicalized via RFC 8785 JCS) into a DSSE v1 envelope.
     Sign {
-        /// Path to the JSON document (or existing DSSE envelope when --cosign is set).
         input: PathBuf,
-        /// Path to the Ed25519 KeyFileV1 JSON.
         #[arg(long)]
         key: PathBuf,
-        /// Output path for the DSSE envelope JSON.
         #[arg(long, default_value = "envelope.json")]
         out: PathBuf,
-        /// Explicit DSSE payloadType (auto-detected from schema_version if omitted).
         #[arg(long)]
         payload_type: Option<String>,
-        /// Append an additional signature to an existing DSSE envelope.
         #[arg(long)]
         cosign: bool,
     },
 
     /// Publish a signed manifest envelope (and optional trust doc & source bundle) to the Registry.
     Publish {
-        /// Path to the DSSE-signed ModelManifest envelope JSON.
         envelope: PathBuf,
-        /// Optional DSSE-signed SourceBundle envelope JSON to register alongside the release.
         #[arg(long)]
         sources: Option<PathBuf>,
-        /// Optional DSSE-signed NamespaceTrustDoc envelope JSON to publish first.
         #[arg(long)]
         trust: Option<PathBuf>,
     },
@@ -142,63 +166,84 @@ pub enum Commands {
     },
 
     /// Inspect a local manifest JSON file or resolve a model reference from the Registry.
-    Inspect {
-        /// Local manifest path, `<namespace>/<name>[:<version>]`, or `blake3:<hex>`.
-        target: String,
-    },
+    Inspect { target: String },
 
     /// Parse, validate invariants, and print canonical BLAKE3 digest & compliance summary for a local manifest.
-    InspectManifest {
-        /// Path to a ModelManifest v1 JSON file.
-        path: PathBuf,
-    },
+    InspectManifest { path: PathBuf },
 
     /// Verify a DSSE v1 envelope against a trusted Ed25519 public key.
     VerifyEnvelope {
-        /// Path to a DSSE v1 envelope JSON file.
         path: PathBuf,
-        /// Trusted Ed25519 public key encoded in standard Base64 (32 bytes).
         #[arg(long)]
         pubkey_b64: String,
-        /// Expected DSSE payloadType (defaults to ModelManifest v1).
         #[arg(long, default_value = PAYLOAD_TYPE_MANIFEST)]
         payload_type: String,
     },
 
     /// Pull, cryptographically verify, and materialize a model into the local CAS.
     Pull {
-        /// Model reference (`<namespace>/<name>:<version>` or `blake3:<hex>`).
         reference: String,
-        /// Allow pulling models without a verified publisher signature.
         #[arg(long)]
         allow_unverified: bool,
-        /// Allow pulling models containing unsafe_pickle weight formats.
         #[arg(long)]
         allow_unsafe_pickle: bool,
-        /// Preferred transport kind (`huggingface`, `bittorrent`, `http_mirror`).
         #[arg(long)]
         source: Option<String>,
-        /// Optional Hugging Face Bearer token for gated repositories.
         #[arg(long, env = "HF_TOKEN")]
         hf_token: Option<String>,
+        /// Number of parallel shard download workers.
+        #[arg(long, default_value_t = 4)]
+        concurrency: usize,
+        /// Optional glob pattern(s) for selective shard downloads (e.g. --shards '*.gguf').
+        #[arg(long = "shards")]
+        shards: Vec<String>,
+        /// Automatically register the verified model for background seeding.
+        #[arg(long)]
+        auto_seed: bool,
     },
 
     /// Re-verify every materialized file of an installed model against BLAKE3 + SHA-256 digests.
-    Verify {
-        /// Installed model reference (`<namespace>/<name>:<version>` or `blake3:<hex>`).
-        reference: String,
-    },
+    Verify { reference: String },
 
     /// List locally installed verified models.
     List,
 
     /// Remove an installed model and optionally garbage-collect orphaned CAS blobs.
     Rm {
-        /// Installed model reference (`<namespace>/<name>:<version>` or `blake3:<hex>`).
         reference: String,
-        /// Garbage-collect CAS blobs no longer referenced by any installed model.
         #[arg(long)]
         gc: bool,
+    },
+
+    /// Export a verified installed model with zero-copy CAS hardlinks for Ollama, Hugging Face, vLLM, llama.cpp, or LM Studio.
+    Export {
+        #[arg(value_enum)]
+        runtime: CliExportRuntime,
+        reference: String,
+        #[arg(long)]
+        out: PathBuf,
+    },
+
+    /// Start a local OpenAI-compatible HTTP endpoint backed by a verified installed model.
+    Serve {
+        reference: String,
+        #[arg(long, default_value = "127.0.0.1:11435")]
+        bind: SocketAddr,
+        #[arg(long, value_enum, default_value_t = CliServeBackend::Echo)]
+        backend: CliServeBackend,
+        /// Upstream OpenAI-compatible server URL (e.g. http://127.0.0.1:8000) when --backend proxy.
+        #[arg(long)]
+        upstream: Option<String>,
+    },
+
+    /// Run the background auto-seeding CAS/WebSeed daemon for installed verified models.
+    Daemon {
+        #[arg(long, default_value = "127.0.0.1:8787")]
+        bind: SocketAddr,
+        #[arg(long)]
+        max_upload_kbps: Option<u64>,
+        #[arg(long, default_value_t = 2.0)]
+        seed_ratio: f64,
     },
 }
 
@@ -221,6 +266,7 @@ pub fn run_entrypoint() -> ExitCode {
 pub async fn execute(cli: Cli) -> Result<(), String> {
     let home = cli.home.unwrap_or_else(LocalStore::default_home);
     let client = RegistryClient::new(&cli.registry);
+    let json_out = cli.json;
 
     match cli.command {
         Commands::Keygen {
@@ -428,6 +474,30 @@ pub async fn execute(cli: Cli) -> Result<(), String> {
                     safe_only,
                 )
                 .await?;
+            if json_out {
+                let items: Vec<_> = resp
+                    .items
+                    .iter()
+                    .map(|i| {
+                        json!({
+                            "namespace": i.namespace,
+                            "name": i.name,
+                            "latest_version": i.latest_version,
+                            "latest_digest": i.latest_digest,
+                            "license_spdx": i.license_spdx,
+                            "license_category": i.license_category,
+                            "parameter_count": i.parameter_count,
+                            "formats": i.formats,
+                            "trust_tier": i.trust_tier,
+                        })
+                    })
+                    .collect();
+                println!(
+                    "{}",
+                    serde_json::to_string(&json!({ "items": items })).unwrap()
+                );
+                return Ok(());
+            }
             if resp.items.is_empty() {
                 println!("No models found.");
                 return Ok(());
@@ -478,6 +548,18 @@ pub async fn execute(cli: Cli) -> Result<(), String> {
             let bytes = decode_payload(&envelope).map_err(|e| e.to_string())?;
             let manifest: ModelManifestV1 =
                 serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+            if json_out {
+                println!(
+                    "{}",
+                    serde_json::to_string(&json!({
+                        "manifest_digest": digest,
+                        "trust_tier": trust_tier,
+                        "manifest": manifest,
+                    }))
+                    .unwrap()
+                );
+                return Ok(());
+            }
             println!(
                 "Model:          {}/{}:{}",
                 manifest.id.namespace, manifest.id.name, manifest.id.version
@@ -522,6 +604,9 @@ pub async fn execute(cli: Cli) -> Result<(), String> {
             allow_unsafe_pickle,
             source,
             hf_token,
+            concurrency,
+            shards,
+            auto_seed,
         } => {
             let store = LocalStore::open(home).await.map_err(|e| e.to_string())?;
             let policy = PullPolicy {
@@ -538,9 +623,17 @@ pub async fn execute(cli: Cli) -> Result<(), String> {
                     preferred_source: source,
                     hf_token,
                     bt_peer_timeout: std::time::Duration::from_secs(15),
+                    concurrency,
+                    shard_globs: shards,
+                    auto_seed,
                 },
             )
             .await?;
+
+            if json_out {
+                println!("{}", serde_json::to_string(&res).unwrap());
+                return Ok(());
+            }
 
             println!("Status:         VERIFIED & INSTALLED");
             println!("ManifestDigest: {}", res.manifest_digest);
@@ -550,6 +643,9 @@ pub async fn execute(cli: Cli) -> Result<(), String> {
                 "Artifacts:      {} downloaded, {} reused from CAS",
                 res.downloaded_artifacts, res.cached_artifacts
             );
+            if res.auto_seed_enabled {
+                println!("AutoSeed:       ENABLED");
+            }
             Ok(())
         }
 
@@ -559,6 +655,19 @@ pub async fn execute(cli: Cli) -> Result<(), String> {
                 .verify_installed_model(&reference)
                 .await
                 .map_err(|e| e.to_string())?;
+            if json_out {
+                println!(
+                    "{}",
+                    serde_json::to_string(&json!({
+                        "status": "verified",
+                        "model": format!("{}/{}:{}", rec.namespace, rec.name, rec.version),
+                        "manifest_digest": rec.manifest_digest,
+                        "files_verified": verified_count,
+                    }))
+                    .unwrap()
+                );
+                return Ok(());
+            }
             println!("Status:         VERIFIED");
             println!(
                 "Model:          {}/{}:{}",
@@ -572,6 +681,26 @@ pub async fn execute(cli: Cli) -> Result<(), String> {
         Commands::List => {
             let store = LocalStore::open(home).await.map_err(|e| e.to_string())?;
             let models = store.list_models().await.map_err(|e| e.to_string())?;
+            if json_out {
+                let items: Vec<_> = models
+                    .iter()
+                    .map(|m| {
+                        json!({
+                            "namespace": m.namespace,
+                            "name": m.name,
+                            "version": m.version,
+                            "manifest_digest": m.manifest_digest,
+                            "trust_tier": m.trust_tier,
+                            "materialized_dir": m.materialized_dir,
+                        })
+                    })
+                    .collect();
+                println!(
+                    "{}",
+                    serde_json::to_string(&json!({ "models": items })).unwrap()
+                );
+                return Ok(());
+            }
             if models.is_empty() {
                 println!("No models installed.");
                 return Ok(());
@@ -601,6 +730,93 @@ pub async fn execute(cli: Cli) -> Result<(), String> {
             if gc {
                 println!("GcBlobsRemoved: {}", summary.gc_blobs_removed);
             }
+            Ok(())
+        }
+
+        Commands::Export {
+            runtime,
+            reference,
+            out,
+        } => {
+            let store = LocalStore::open(home).await.map_err(|e| e.to_string())?;
+            let res = export_installed_model(&store, &reference, runtime.into(), &out).await?;
+            if json_out {
+                println!("{}", serde_json::to_string(&res).unwrap());
+                return Ok(());
+            }
+            println!("Runtime:        {}", res.runtime.as_str());
+            println!("Model:          {}", res.model_ref);
+            println!("OutputDir:      {}", res.output_dir.display());
+            println!("NextCommand:    {}", res.next_command);
+            Ok(())
+        }
+
+        Commands::Serve {
+            reference,
+            bind,
+            backend,
+            upstream,
+        } => {
+            let store = LocalStore::open(home).await.map_err(|e| e.to_string())?;
+            let (rec, _) = store
+                .verify_installed_model(&reference)
+                .await
+                .map_err(|e| format!("refusing to serve unverified/corrupted model: {e}"))?;
+            let manifest: ModelManifestV1 = serde_json::from_str(&rec.manifest_json)
+                .map_err(|e| format!("corrupt manifest: {e}"))?;
+
+            let serve_backend = match backend {
+                CliServeBackend::Echo => ServeBackend::Echo,
+                CliServeBackend::Proxy => ServeBackend::Proxy {
+                    upstream_url: upstream.ok_or_else(|| {
+                        "--upstream <url> is required when --backend proxy".to_string()
+                    })?,
+                },
+            };
+
+            let model_id = format!("{}/{}:{}", rec.namespace, rec.name, rec.version);
+            let app = build_openai_router(ServeState::new(
+                model_id.clone(),
+                rec.namespace,
+                rec.manifest_digest,
+                rec.trust_tier,
+                manifest.license.spdx_expression,
+                serve_backend,
+            ));
+
+            let listener = TcpListener::bind(bind)
+                .await
+                .map_err(|e| format!("failed binding {bind}: {e}"))?;
+            println!(
+                "WeightForge OpenAI-compatible server listening on http://{bind} (model: {model_id})"
+            );
+            axum::serve(listener, app)
+                .await
+                .map_err(|e| format!("serve error: {e}"))?;
+            Ok(())
+        }
+
+        Commands::Daemon {
+            bind,
+            max_upload_kbps,
+            seed_ratio,
+        } => {
+            let store = LocalStore::open(home).await.map_err(|e| e.to_string())?;
+            let state = SeederState::new(
+                store,
+                SeederConfig {
+                    max_upload_kbps,
+                    seed_ratio,
+                },
+            );
+            let app = build_seeder_router(state);
+            let listener = TcpListener::bind(bind)
+                .await
+                .map_err(|e| format!("failed binding {bind}: {e}"))?;
+            println!("WeightForge auto-seeding daemon listening on http://{bind}");
+            axum::serve(listener, app)
+                .await
+                .map_err(|e| format!("daemon error: {e}"))?;
             Ok(())
         }
     }

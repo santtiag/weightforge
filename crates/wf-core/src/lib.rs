@@ -1,6 +1,8 @@
-//! Core WeightForge domain types, trust-tier evaluation, and pull policy interfaces.
-//!
-//! Expanded in Stage 1–2 with multi-source orchestration and runtime export managers.
+pub mod integrations;
+pub mod serve;
+
+pub use integrations::{ExportResult, ExportRuntime, export_installed_model};
+pub use serve::{ServeBackend, ServeState, build_openai_router};
 
 /// Explicit three-tier trust classification per `spec/protocol/signing-and-trust.md`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

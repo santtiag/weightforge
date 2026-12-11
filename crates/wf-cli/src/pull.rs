@@ -1,6 +1,9 @@
 use crate::client::RegistryClient;
 use chrono::Utc;
+use serde::Serialize;
+use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 use wf_core::PullPolicy;
 use wf_crypto::{blake3_hex, decode_payload, verify_file_dual, verify_manifest_with_trust_doc};
@@ -10,7 +13,9 @@ use wf_schema::{
 };
 use wf_storage::{ContentStore as _, DownloadProgressRecord, LocalStore};
 use wf_transport::{
-    BitTorrentTransport, DownloadRequest, HuggingFaceTransport, MultiSourceDownloader,
+    BitTorrentTransport, DownloadRequest, GitLfsTransport, HttpMirrorTransport,
+    HuggingFaceTransport, IpfsTransport, ModelScopeTransport, MultiSourceDownloader, S3Transport,
+    filter_artifacts_by_globs,
 };
 
 pub struct PullOptions {
@@ -19,14 +24,19 @@ pub struct PullOptions {
     pub preferred_source: Option<String>,
     pub hf_token: Option<String>,
     pub bt_peer_timeout: Duration,
+    pub concurrency: usize,
+    pub shard_globs: Vec<String>,
+    pub auto_seed: bool,
 }
 
+#[derive(Debug, Clone, Serialize)]
 pub struct PullResult {
     pub manifest_digest: String,
     pub trust_tier: String,
     pub materialized_dir: PathBuf,
     pub downloaded_artifacts: usize,
     pub cached_artifacts: usize,
+    pub auto_seed_enabled: bool,
 }
 
 pub async fn execute_pull(
@@ -105,18 +115,23 @@ pub async fn execute_pull(
         }
     }
 
-    // 6. Download missing shards into staging, verify dual-hash, and atomically commit to CAS
-    let bt = BitTorrentTransport::new()
-        .with_options(opts.bt_peer_timeout, !opts.bt_peer_timeout.is_zero());
-    let downloader = MultiSourceDownloader::with_adapters(vec![
-        Box::new(HuggingFaceTransport::new()),
-        Box::new(bt),
-    ]);
+    // 6. Selective shard filtering
+    let selected_artifacts = filter_artifacts_by_globs(&manifest.artifacts, &opts.shard_globs)
+        .map_err(|e| e.to_string())?;
+    if selected_artifacts.is_empty() {
+        return Err("no manifest artifacts matched the provided --shards filter".to_string());
+    }
+    let selected_path_set: Option<HashSet<String>> = if opts.shard_globs.is_empty() {
+        None
+    } else {
+        Some(selected_artifacts.iter().map(|a| a.path.clone()).collect())
+    };
 
-    let mut downloaded_artifacts = 0usize;
+    // 7. Build parallel download queue for artifacts not yet in local CAS
+    let mut pending_requests = Vec::new();
     let mut cached_artifacts = 0usize;
 
-    for artifact in &manifest.artifacts {
+    for artifact in selected_artifacts {
         if store
             .has_blob(&artifact.digests.blake3)
             .map_err(|e| e.to_string())?
@@ -124,56 +139,69 @@ pub async fn execute_pull(
             cached_artifacts += 1;
             continue;
         }
-
         if locators.is_empty() {
             return Err(format!(
                 "no download sources registered for {computed_digest}"
             ));
         }
-
         let staging_path = store
             .staging_path(&computed_digest, &artifact.digests.blake3)
             .map_err(|e| e.to_string())?;
-
-        let req = DownloadRequest {
+        pending_requests.push(DownloadRequest {
             manifest_digest: computed_digest.clone(),
             artifact: artifact.clone(),
-            staging_path: staging_path.clone(),
+            staging_path,
             auth_token: opts.hf_token.clone(),
-        };
+        });
+    }
 
-        let expected_b3 = artifact.digests.blake3.clone();
-        let expected_s256 = artifact.digests.sha256.clone();
-        let expected_size = artifact.size_bytes;
+    let bt = BitTorrentTransport::new()
+        .with_options(opts.bt_peer_timeout, !opts.bt_peer_timeout.is_zero());
+    let downloader = Arc::new(MultiSourceDownloader::with_adapters(vec![
+        Box::new(HttpMirrorTransport::new()),
+        Box::new(bt),
+        Box::new(HuggingFaceTransport::new()),
+        Box::new(ModelScopeTransport::new()),
+        Box::new(IpfsTransport::new()),
+        Box::new(S3Transport::new()),
+        Box::new(GitLfsTransport::new()),
+    ]));
 
-        let outcome = downloader
-            .download_and_verify(
-                &locators,
-                opts.preferred_source.as_deref(),
-                &req,
-                None,
-                |path| {
+    let downloaded = if pending_requests.is_empty() {
+        Vec::new()
+    } else {
+        downloader
+            .download_artifacts_parallel(
+                Arc::new(locators),
+                opts.preferred_source.clone(),
+                pending_requests,
+                opts.concurrency.max(1),
+                Arc::new(|art: &wf_schema::Artifact, path: &std::path::Path| {
                     let actual_len = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
-                    if actual_len != expected_size {
+                    if actual_len != art.size_bytes {
                         return Err(format!(
-                            "size mismatch: expected {expected_size}, got {actual_len}"
+                            "size mismatch: expected {}, got {actual_len}",
+                            art.size_bytes
                         ));
                     }
-                    verify_file_dual(path, &expected_b3, &expected_s256)
+                    verify_file_dual(path, &art.digests.blake3, &art.digests.sha256)
                         .map(|_| ())
                         .map_err(|e| e.to_string())
-                },
+                }),
             )
             .await
-            .map_err(|e| format!("failed downloading '{}': {e}", artifact.path))?;
+            .map_err(|e| format!("download failed: {e}"))?
+    };
 
+    let downloaded_artifacts = downloaded.len();
+    for (req, outcome) in downloaded {
         let progress_rec = DownloadProgressRecord {
-            staging_key: LocalStore::staging_key(&computed_digest, &artifact.digests.blake3),
+            staging_key: LocalStore::staging_key(&computed_digest, &req.artifact.digests.blake3),
             manifest_digest: computed_digest.clone(),
-            artifact_path: artifact.path.clone(),
-            expected_blake3: artifact.digests.blake3.clone(),
-            expected_sha256: artifact.digests.sha256.clone(),
-            expected_size: artifact.size_bytes,
+            artifact_path: req.artifact.path.clone(),
+            expected_blake3: req.artifact.digests.blake3.clone(),
+            expected_sha256: req.artifact.digests.sha256.clone(),
+            expected_size: req.artifact.size_bytes,
             bytes_downloaded: outcome.bytes_written,
             etag: None,
             source_id: Some(outcome.source_id),
@@ -183,25 +211,43 @@ pub async fn execute_pull(
 
         store
             .commit_staged_blob(
-                &staging_path,
-                &artifact.digests.blake3,
-                &artifact.digests.sha256,
-                artifact.size_bytes,
+                &req.staging_path,
+                &req.artifact.digests.blake3,
+                &req.artifact.digests.sha256,
+                req.artifact.size_bytes,
             )
             .await
-            .map_err(|e| format!("CAS commit failed for '{}': {e}", artifact.path))?;
+            .map_err(|e| format!("CAS commit failed for '{}': {e}", req.artifact.path))?;
 
         let _ = store
-            .clear_download_progress(&computed_digest, &artifact.digests.blake3)
+            .clear_download_progress(&computed_digest, &req.artifact.digests.blake3)
             .await;
-        downloaded_artifacts += 1;
     }
 
-    // 7. Materialize verified model into local models directory via hardlinks
+    // 8. Materialize verified model (or selected subset) into local models directory via hardlinks
     let materialized_dir = store
-        .materialize_model(&manifest, Some(&envelope), &trust_tier)
+        .materialize_model_subset(
+            &manifest,
+            selected_path_set.as_ref(),
+            Some(&envelope),
+            &trust_tier,
+        )
         .await
         .map_err(|e| format!("materialization failed: {e}"))?;
+
+    // 9. Optional auto-seeding registration
+    if opts.auto_seed {
+        store
+            .enable_seeding(
+                &computed_digest,
+                &manifest.id.namespace,
+                &manifest.id.name,
+                &manifest.id.version,
+                2.0,
+            )
+            .await
+            .map_err(|e| format!("failed enabling auto-seeding: {e}"))?;
+    }
 
     Ok(PullResult {
         manifest_digest: computed_digest,
@@ -209,6 +255,7 @@ pub async fn execute_pull(
         materialized_dir,
         downloaded_artifacts,
         cached_artifacts,
+        auto_seed_enabled: opts.auto_seed,
     })
 }
 
