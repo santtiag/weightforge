@@ -2,8 +2,8 @@ use crate::error::RegistryError;
 use crate::ipfs::IpfsClient;
 use crate::models::{
     AttestationsResponse, FederationLogResponse, HealthResponse, MirrorsResponse, ModelDetail,
-    PublishReleaseResponse, ReleaseResolution, SearchQuery, SearchResponse, SourcesResponse,
-    TransparencyCheckpoint,
+    PublishReleaseResponse, RegisterMirrorRequest, ReleaseResolution, SearchQuery, SearchResponse,
+    SourcesResponse, TransparencyCheckpoint, UpdateMirrorPoaRequest,
 };
 use crate::repo::{NewReleaseRecord, RegistryRepository};
 use crate::transparency::build_signed_checkpoint;
@@ -77,6 +77,11 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/federation/checkpoint", get(get_checkpoint))
         .route("/v1/federation/log", get(get_federation_log))
         .route("/v1/mirrors", get(list_mirrors))
+        .route("/v1/mirrors/register", axum::routing::post(register_mirror))
+        .route(
+            "/v1/mirrors/{mirror_id}/poa",
+            axum::routing::post(update_mirror_poa),
+        )
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state)
@@ -434,6 +439,37 @@ async fn get_federation_log(
     Ok(Json(FederationLogResponse { entries }))
 }
 
-async fn list_mirrors() -> Json<MirrorsResponse> {
-    Json(MirrorsResponse { mirrors: vec![] })
+async fn list_mirrors(
+    State(state): State<AppState>,
+) -> Result<Json<MirrorsResponse>, RegistryError> {
+    let mirrors = state.repo.list_mirrors(false).await?;
+    Ok(Json(MirrorsResponse { mirrors }))
+}
+
+async fn register_mirror(
+    State(state): State<AppState>,
+    Json(req): Json<RegisterMirrorRequest>,
+) -> Result<StatusCode, RegistryError> {
+    if req.mirror_id.trim().is_empty() || req.base_url.trim().is_empty() {
+        return Err(RegistryError::BadRequest(
+            "mirror_id and base_url are required".to_string(),
+        ));
+    }
+    state.repo.upsert_mirror(&req).await?;
+    Ok(StatusCode::CREATED)
+}
+
+async fn update_mirror_poa(
+    State(state): State<AppState>,
+    Path(mirror_id): Path<String>,
+    Json(req): Json<UpdateMirrorPoaRequest>,
+) -> Result<StatusCode, RegistryError> {
+    if !matches!(req.status.as_str(), "healthy" | "degraded" | "suspended") {
+        return Err(RegistryError::BadRequest(format!(
+            "invalid mirror status '{}'",
+            req.status
+        )));
+    }
+    state.repo.update_mirror_poa(&mirror_id, &req).await?;
+    Ok(StatusCode::OK)
 }

@@ -13,6 +13,7 @@ dirs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
+tar.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 wf-crypto.workspace = true

@@ -1,4 +1,5 @@
 pub mod error;
+pub mod federation;
 pub mod ipfs;
 pub mod models;
 pub mod repo;
@@ -6,6 +7,7 @@ pub mod routes;
 pub mod transparency;
 
 pub use error::RegistryError;
+pub use federation::{FederationSyncReport, sync_from_peer};
 pub use ipfs::IpfsClient;
 pub use repo::{PostgresRepository, RegistryRepository, SqliteRepository};
 pub use routes::{AppState, build_router};

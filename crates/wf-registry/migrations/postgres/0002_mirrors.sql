@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS mirrors (
+    mirror_id TEXT PRIMARY KEY NOT NULL,
+    base_url TEXT NOT NULL,
+    region TEXT NOT NULL,
+    is_private BOOLEAN NOT NULL DEFAULT FALSE,
+    uptime_score DOUBLE PRECISION NOT NULL DEFAULT 1.0,
+    poa_score DOUBLE PRECISION NOT NULL DEFAULT 1.0,
+    avg_rtt_ms DOUBLE PRECISION NOT NULL DEFAULT 50.0,
+    status TEXT NOT NULL DEFAULT 'healthy',
+    updated_at TIMESTAMPTZ NOT NULL
+);

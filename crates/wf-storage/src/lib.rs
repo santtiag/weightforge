@@ -1,5 +1,10 @@
+pub mod bundle;
 pub mod store;
 
+pub use bundle::{
+    BUNDLE_SCHEMA_VERSION, BundleExportSummary, BundleHeaderV1, BundleImportSummary, export_bundle,
+    import_bundle,
+};
 pub use store::{
     DownloadProgressRecord, InstalledModelRecord, LocalStore, RemoveSummary, SeedingJobRecord,
 };

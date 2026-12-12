@@ -25,7 +25,7 @@ use wf_schema::{
     NamespaceTrustDocV1, PAYLOAD_TYPE_ATTESTATION, PAYLOAD_TYPE_MANIFEST,
     PAYLOAD_TYPE_NAMESPACE_TRUST, PAYLOAD_TYPE_SOURCES, SourceBundleV1, TrustKeyEntry, jcs,
 };
-use wf_storage::LocalStore;
+use wf_storage::{LocalStore, export_bundle, import_bundle};
 use wf_transport::{SeederConfig, SeederState, build_seeder_router};
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -252,6 +252,31 @@ pub enum Commands {
         port: u16,
         #[arg(long, default_value = "http://127.0.0.1:8787")]
         daemon: String,
+    },
+
+    /// Export or import self-contained, cryptographically verifiable air-gapped `.wf.tar` bundles.
+    Bundle {
+        #[command(subcommand)]
+        action: BundleCommands,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum BundleCommands {
+    /// Export an installed verified model into an offline `.wf.tar` archive.
+    Export {
+        reference: String,
+        #[arg(long)]
+        out: PathBuf,
+        /// Optional DSSE-signed NamespaceTrustDoc envelope to bundle for offline verification.
+        #[arg(long)]
+        trust: Option<PathBuf>,
+    },
+    /// Import and cryptographically verify an air-gapped `.wf.tar` archive with zero network calls.
+    Import {
+        bundle: PathBuf,
+        #[arg(long)]
+        allow_unverified: bool,
     },
 }
 
@@ -838,6 +863,52 @@ pub async fn execute(cli: Cli) -> Result<(), String> {
                 cli.registry
             );
             Ok(())
+        }
+
+        Commands::Bundle { action } => {
+            let store = LocalStore::open(home).await.map_err(|e| e.to_string())?;
+            match action {
+                BundleCommands::Export {
+                    reference,
+                    out,
+                    trust,
+                } => {
+                    let res = export_bundle(&store, &reference, &out, trust.as_deref())
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    if json_out {
+                        println!("{}", serde_json::to_string(&res).unwrap());
+                        return Ok(());
+                    }
+                    println!("Bundle:         {}", res.bundle_path.display());
+                    println!("ManifestDigest: {}", res.manifest_digest);
+                    println!(
+                        "Artifacts:      {} files ({} bytes archive)",
+                        res.artifact_count, res.total_bytes
+                    );
+                    println!("TrustBundled:   {}", res.included_trust_doc);
+                    Ok(())
+                }
+                BundleCommands::Import {
+                    bundle,
+                    allow_unverified,
+                } => {
+                    let res = import_bundle(&store, &bundle, allow_unverified)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    if json_out {
+                        println!("{}", serde_json::to_string(&res).unwrap());
+                        return Ok(());
+                    }
+                    println!("Status:         VERIFIED & IMPORTED (AIR-GAPPED)");
+                    println!("Model:          {}", res.model_ref);
+                    println!("ManifestDigest: {}", res.manifest_digest);
+                    println!("TrustTier:      {}", res.trust_tier);
+                    println!("BlobsImported:  {}", res.blobs_imported);
+                    println!("Path:           {}", res.materialized_dir.display());
+                    Ok(())
+                }
+            }
         }
     }
 }

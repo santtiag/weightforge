@@ -7,6 +7,7 @@ pub mod modelscope;
 pub mod ranker;
 pub mod s3;
 pub mod seeder;
+pub mod striped;
 pub mod torrent_meta;
 
 pub use bittorrent::BitTorrentTransport;

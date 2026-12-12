@@ -104,6 +104,35 @@ pub struct TransparencyCheckpoint {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MirrorInfo {
+    pub mirror_id: String,
+    pub base_url: String,
+    pub region: String,
+    pub is_private: bool,
+    pub uptime_score: f64,
+    pub poa_score: f64,
+    pub avg_rtt_ms: f64,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegisterMirrorRequest {
+    pub mirror_id: String,
+    pub base_url: String,
+    pub region: String,
+    #[serde(default)]
+    pub is_private: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateMirrorPoaRequest {
+    pub uptime_score: f64,
+    pub poa_score: f64,
+    pub avg_rtt_ms: f64,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MirrorsResponse {
-    pub mirrors: Vec<serde_json::Value>,
+    pub mirrors: Vec<MirrorInfo>,
 }

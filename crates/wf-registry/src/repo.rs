@@ -1,7 +1,7 @@
 use crate::error::RegistryError;
 use crate::models::{
-    ModelDetail, ModelSummary, ReleaseListItem, ReleaseResolution, SearchQuery,
-    TransparencyLogEntry,
+    MirrorInfo, ModelDetail, ModelSummary, RegisterMirrorRequest, ReleaseListItem,
+    ReleaseResolution, SearchQuery, TransparencyLogEntry, UpdateMirrorPoaRequest,
 };
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -9,7 +9,9 @@ use sqlx::{PgPool, SqlitePool};
 use wf_schema::{DsseEnvelopeV1, ModelManifestV1, NamespaceTrustDocV1};
 
 const SQLITE_MIGRATION: &str = include_str!("../migrations/sqlite/0001_initial.sql");
+const SQLITE_MIGRATION_0002: &str = include_str!("../migrations/sqlite/0002_mirrors.sql");
 const POSTGRES_MIGRATION: &str = include_str!("../migrations/postgres/0001_initial.sql");
+const POSTGRES_MIGRATION_0002: &str = include_str!("../migrations/postgres/0002_mirrors.sql");
 
 #[derive(Debug, Clone)]
 pub struct StoredTrustDoc {
@@ -100,6 +102,16 @@ pub trait RegistryRepository: Send + Sync {
         since: i64,
         limit: i64,
     ) -> Result<Vec<TransparencyLogEntry>, RegistryError>;
+
+    async fn upsert_mirror(&self, req: &RegisterMirrorRequest) -> Result<(), RegistryError>;
+
+    async fn update_mirror_poa(
+        &self,
+        mirror_id: &str,
+        req: &UpdateMirrorPoaRequest,
+    ) -> Result<(), RegistryError>;
+
+    async fn list_mirrors(&self, include_private: bool) -> Result<Vec<MirrorInfo>, RegistryError>;
 }
 
 // ========================== SQLITE REPOSITORY ==========================
@@ -113,6 +125,7 @@ impl SqliteRepository {
     pub async fn connect(url: &str) -> Result<Self, RegistryError> {
         let pool = SqlitePool::connect(url).await?;
         sqlx::raw_sql(SQLITE_MIGRATION).execute(&pool).await?;
+        sqlx::raw_sql(SQLITE_MIGRATION_0002).execute(&pool).await?;
         Ok(Self { pool })
     }
 
@@ -603,6 +616,84 @@ impl RegistryRepository for SqliteRepository {
             })
             .collect())
     }
+
+    async fn upsert_mirror(&self, req: &RegisterMirrorRequest) -> Result<(), RegistryError> {
+        let now = Utc::now().to_rfc3339();
+        sqlx::query(
+            "INSERT INTO mirrors (mirror_id, base_url, region, is_private, uptime_score, poa_score, avg_rtt_ms, status, updated_at)
+             VALUES (?, ?, ?, ?, 1.0, 1.0, 50.0, 'healthy', ?)
+             ON CONFLICT(mirror_id) DO UPDATE SET
+               base_url = excluded.base_url,
+               region = excluded.region,
+               is_private = excluded.is_private,
+               updated_at = excluded.updated_at",
+        )
+        .bind(&req.mirror_id)
+        .bind(&req.base_url)
+        .bind(&req.region)
+        .bind(i64::from(req.is_private))
+        .bind(&now)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn update_mirror_poa(
+        &self,
+        mirror_id: &str,
+        req: &UpdateMirrorPoaRequest,
+    ) -> Result<(), RegistryError> {
+        let now = Utc::now().to_rfc3339();
+        let res = sqlx::query(
+            "UPDATE mirrors
+             SET uptime_score = ?, poa_score = ?, avg_rtt_ms = ?, status = ?, updated_at = ?
+             WHERE mirror_id = ?",
+        )
+        .bind(req.uptime_score)
+        .bind(req.poa_score)
+        .bind(req.avg_rtt_ms)
+        .bind(&req.status)
+        .bind(&now)
+        .bind(mirror_id)
+        .execute(&self.pool)
+        .await?;
+        if res.rows_affected() == 0 {
+            return Err(RegistryError::NotFound(format!(
+                "mirror '{mirror_id}' not found"
+            )));
+        }
+        Ok(())
+    }
+
+    async fn list_mirrors(&self, include_private: bool) -> Result<Vec<MirrorInfo>, RegistryError> {
+        let sql = if include_private {
+            "SELECT mirror_id, base_url, region, is_private, uptime_score, poa_score, avg_rtt_ms, status
+             FROM mirrors
+             ORDER BY CASE status WHEN 'healthy' THEN 0 WHEN 'degraded' THEN 1 ELSE 2 END ASC, poa_score DESC, uptime_score DESC"
+        } else {
+            "SELECT mirror_id, base_url, region, is_private, uptime_score, poa_score, avg_rtt_ms, status
+             FROM mirrors
+             WHERE is_private = 0
+             ORDER BY CASE status WHEN 'healthy' THEN 0 WHEN 'degraded' THEN 1 ELSE 2 END ASC, poa_score DESC, uptime_score DESC"
+        };
+        let rows = sqlx::query_as::<_, (String, String, String, i64, f64, f64, f64, String)>(sql)
+            .fetch_all(&self.pool)
+            .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|r| MirrorInfo {
+                mirror_id: r.0,
+                base_url: r.1,
+                region: r.2,
+                is_private: r.3 != 0,
+                uptime_score: r.4,
+                poa_score: r.5,
+                avg_rtt_ms: r.6,
+                status: r.7,
+            })
+            .collect())
+    }
 }
 
 // ========================== POSTGRES REPOSITORY ==========================
@@ -616,6 +707,9 @@ impl PostgresRepository {
     pub async fn connect(url: &str) -> Result<Self, RegistryError> {
         let pool = PgPool::connect(url).await?;
         sqlx::raw_sql(POSTGRES_MIGRATION).execute(&pool).await?;
+        sqlx::raw_sql(POSTGRES_MIGRATION_0002)
+            .execute(&pool)
+            .await?;
         Ok(Self { pool })
     }
 }
@@ -1096,6 +1190,84 @@ impl RegistryRepository for PostgresRepository {
                 timestamp: r.1.to_rfc3339(),
                 entry_type: r.2,
                 digest: r.3,
+            })
+            .collect())
+    }
+
+    async fn upsert_mirror(&self, req: &RegisterMirrorRequest) -> Result<(), RegistryError> {
+        let now = Utc::now();
+        sqlx::query(
+            "INSERT INTO mirrors (mirror_id, base_url, region, is_private, uptime_score, poa_score, avg_rtt_ms, status, updated_at)
+             VALUES ($1, $2, $3, $4, 1.0, 1.0, 50.0, 'healthy', $5)
+             ON CONFLICT(mirror_id) DO UPDATE SET
+               base_url = EXCLUDED.base_url,
+               region = EXCLUDED.region,
+               is_private = EXCLUDED.is_private,
+               updated_at = EXCLUDED.updated_at",
+        )
+        .bind(&req.mirror_id)
+        .bind(&req.base_url)
+        .bind(&req.region)
+        .bind(req.is_private)
+        .bind(now)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn update_mirror_poa(
+        &self,
+        mirror_id: &str,
+        req: &UpdateMirrorPoaRequest,
+    ) -> Result<(), RegistryError> {
+        let now = Utc::now();
+        let res = sqlx::query(
+            "UPDATE mirrors
+             SET uptime_score = $1, poa_score = $2, avg_rtt_ms = $3, status = $4, updated_at = $5
+             WHERE mirror_id = $6",
+        )
+        .bind(req.uptime_score)
+        .bind(req.poa_score)
+        .bind(req.avg_rtt_ms)
+        .bind(&req.status)
+        .bind(now)
+        .bind(mirror_id)
+        .execute(&self.pool)
+        .await?;
+        if res.rows_affected() == 0 {
+            return Err(RegistryError::NotFound(format!(
+                "mirror '{mirror_id}' not found"
+            )));
+        }
+        Ok(())
+    }
+
+    async fn list_mirrors(&self, include_private: bool) -> Result<Vec<MirrorInfo>, RegistryError> {
+        let sql = if include_private {
+            "SELECT mirror_id, base_url, region, is_private, uptime_score, poa_score, avg_rtt_ms, status
+             FROM mirrors
+             ORDER BY CASE status WHEN 'healthy' THEN 0 WHEN 'degraded' THEN 1 ELSE 2 END ASC, poa_score DESC, uptime_score DESC"
+        } else {
+            "SELECT mirror_id, base_url, region, is_private, uptime_score, poa_score, avg_rtt_ms, status
+             FROM mirrors
+             WHERE is_private = FALSE
+             ORDER BY CASE status WHEN 'healthy' THEN 0 WHEN 'degraded' THEN 1 ELSE 2 END ASC, poa_score DESC, uptime_score DESC"
+        };
+        let rows = sqlx::query_as::<_, (String, String, String, bool, f64, f64, f64, String)>(sql)
+            .fetch_all(&self.pool)
+            .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|r| MirrorInfo {
+                mirror_id: r.0,
+                base_url: r.1,
+                region: r.2,
+                is_private: r.3,
+                uptime_score: r.4,
+                poa_score: r.5,
+                avg_rtt_ms: r.6,
+                status: r.7,
             })
             .collect())
     }
