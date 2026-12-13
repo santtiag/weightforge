@@ -1,0 +1,21 @@
+{
+  "name": "WeightForge",
+  "short_name": "WeightForge",
+  "description": "Verify, mirror, and pull open-weight AI models across hubs.",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#F4F7F6",
+  "theme_color": "#1849FF",
+  "icons": [
+    {
+      "src": "assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "assets/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

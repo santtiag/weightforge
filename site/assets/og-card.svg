@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <rect width="1200" height="630" fill="#F4F7F6"/>
+  <!-- Subtle architectural cobalt strip -->
+  <rect x="0" y="0" width="1200" height="10" fill="#1849FF"/>
+  <!-- Brand Mark -->
+  <g transform="translate(88, 92) scale(1.25)">
+    <path d="M23 21V16.5C23 11.8056 26.8056 8 31.5 8H32.5C37.1944 8 41 11.8056 41 16.5V21" stroke="#1849FF" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M16.8 22.5C17.3 20.4 19.2 19 21.4 19H42.6C44.8 19 46.7 20.4 47.2 22.5L53.3 49.4C54 52.5 51.6 55.5 48.4 55.5H15.6C12.4 55.5 10 52.5 10.7 49.4L16.8 22.5Z" fill="#1849FF"/>
+    <path d="M32 28L40.5 37.5L32 47L23.5 37.5L32 28Z" fill="#0FB67A"/>
+    <path d="M32 32.2L36.7 37.5L32 42.8L27.3 37.5L32 32.2Z" fill="#F4F7F6"/>
+  </g>
+  <text x="184" y="148" font-family="Adwaita Sans, DejaVu Sans, sans-serif" font-size="36" font-weight="700" fill="#0E222E" letter-spacing="-0.8">WeightForge</text>
+
+  <!-- Main Headline -->
+  <text x="88" y="286" font-family="Adwaita Sans, DejaVu Sans, sans-serif" font-size="68" font-weight="700" fill="#0E222E" letter-spacing="-2">AI model weights that</text>
+  <text x="88" y="366" font-family="Adwaita Sans, DejaVu Sans, sans-serif" font-size="68" font-weight="700" fill="#1849FF" letter-spacing="-2">never vanish.</text>
+
+  <!-- Subcopy -->
+  <text x="88" y="426" font-family="Adwaita Sans, DejaVu Sans, sans-serif" font-size="25" fill="#4F6672">Verify, mirror, and pull open-weight models across hubs — in one line of Python or one command.</text>
+
+  <!-- Clean 1-line code pill -->
+  <rect x="88" y="476" width="744" height="72" rx="14" fill="#FFFFFF" stroke="#DCE5E2" stroke-width="2"/>
+  <text x="116" y="520" font-family="Adwaita Mono, DejaVu Sans Mono, monospace" font-size="22" fill="#0E222E">import weightforge; weightforge.patch_huggingface()</text>
+
+  <!-- Verified Mint Stamp -->
+  <rect x="854" y="476" width="258" height="72" rx="14" fill="#E5F9F0"/>
+  <circle cx="888" cy="512" r="8" fill="#0FB67A"/>
+  <text x="908" y="519" font-family="Adwaita Sans, DejaVu Sans, sans-serif" font-size="19" font-weight="700" fill="#096B48">Apache-2.0 · v0.1</text>
+</svg>

@@ -550,37 +550,64 @@ impl LocalStore {
                 .ok_or_else(|| StorageError::ModelNotFound(reference.to_string()));
         }
 
-        let (repo, version) = reference
-            .split_once(':')
-            .ok_or_else(|| StorageError::ModelNotFound(reference.to_string()))?;
-        let (namespace, name) = repo
-            .split_once('/')
-            .ok_or_else(|| StorageError::ModelNotFound(reference.to_string()))?;
-
-        let row = sqlx::query_as::<
-            _,
-            (
-                String,
-                String,
-                String,
-                String,
-                String,
-                Option<String>,
-                String,
-                String,
-                String,
-            ),
-        >(
-            "SELECT manifest_digest, namespace, name, version, manifest_json,
-                    envelope_json, trust_tier, materialized_dir, installed_at
-             FROM installed_models
-             WHERE namespace = ? AND name = ? AND version = ?",
-        )
-        .bind(namespace)
-        .bind(name)
-        .bind(version)
-        .fetch_optional(&self.pool)
-        .await?;
+        let row = if let Some((repo, version)) = reference.split_once(':') {
+            let (namespace, name) = repo
+                .split_once('/')
+                .ok_or_else(|| StorageError::ModelNotFound(reference.to_string()))?;
+            sqlx::query_as::<
+                _,
+                (
+                    String,
+                    String,
+                    String,
+                    String,
+                    String,
+                    Option<String>,
+                    String,
+                    String,
+                    String,
+                ),
+            >(
+                "SELECT manifest_digest, namespace, name, version, manifest_json,
+                        envelope_json, trust_tier, materialized_dir, installed_at
+                 FROM installed_models
+                 WHERE namespace = ? AND name = ? AND version = ?",
+            )
+            .bind(namespace)
+            .bind(name)
+            .bind(version)
+            .fetch_optional(&self.pool)
+            .await?
+        } else {
+            let (namespace, name) = reference
+                .split_once('/')
+                .ok_or_else(|| StorageError::ModelNotFound(reference.to_string()))?;
+            sqlx::query_as::<
+                _,
+                (
+                    String,
+                    String,
+                    String,
+                    String,
+                    String,
+                    Option<String>,
+                    String,
+                    String,
+                    String,
+                ),
+            >(
+                "SELECT manifest_digest, namespace, name, version, manifest_json,
+                        envelope_json, trust_tier, materialized_dir, installed_at
+                 FROM installed_models
+                 WHERE namespace = ? AND name = ?
+                 ORDER BY installed_at DESC
+                 LIMIT 1",
+            )
+            .bind(namespace)
+            .bind(name)
+            .fetch_optional(&self.pool)
+            .await?
+        };
 
         row.map(|r| InstalledModelRecord {
             manifest_digest: r.0,

@@ -104,3 +104,10 @@ jobs:
         run: python3 -c 'import json; json.load(open("deploy/observability/grafana-dashboard.json"))'
       - name: Enforce Open-Core boundary (zero enterprise imports in Apache-2.0 crates)
         run: "! grep -rn 'wf-enterprise' crates/"
+      - name: Validate install script and showcase site assets
+        run: |
+          bash -n scripts/install.sh
+          test -f site/index.html
+          test -f site/assets/logo.svg
+          test -f site/assets/favicon.svg
+          test -f site/assets/demo.mp4

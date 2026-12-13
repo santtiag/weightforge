@@ -25,16 +25,16 @@ regex.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 wf-core.workspace = true
 wf-crypto.workspace = true
+wf-registry.workspace = true
 wf-schema.workspace = true
 wf-storage.workspace = true
 wf-transport.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
-tempfile.workspace = true
-wf-registry.workspace = true

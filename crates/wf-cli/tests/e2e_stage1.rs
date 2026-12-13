@@ -582,4 +582,21 @@ async fn e2e_bittorrent_init_and_webseed_pull_with_range_resume() {
         .verify_installed_model("p2p/tiny-gguf:1.0.0")
         .await
         .expect("verified on disk");
+    // Shorthand reference without `:version` resolves latest installed release cleanly
+    store
+        .verify_installed_model("p2p/tiny-gguf")
+        .await
+        .expect("shorthand verify without :version must succeed");
+}
+
+#[tokio::test]
+async fn e2e_quickstart_runs_self_contained_verified_sandbox() {
+    wf_cli::execute(wf_cli::Cli {
+        registry: "http://127.0.0.1:8080".to_string(),
+        home: None,
+        json: true,
+        command: wf_cli::Commands::Quickstart,
+    })
+    .await
+    .expect("wf quickstart --json must succeed with zero external dependencies");
 }

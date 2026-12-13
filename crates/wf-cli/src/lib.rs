@@ -266,6 +266,9 @@ pub enum Commands {
         #[command(subcommand)]
         action: ComplianceCommands,
     },
+
+    /// Zero-config 2-second interactive sandbox walkthrough (sign, publish, pull, verify, EU AI Act check).
+    Quickstart,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -1006,7 +1009,203 @@ pub async fn execute(cli: Cli) -> Result<(), String> {
                 Ok(())
             }
         },
+        Commands::Quickstart => run_quickstart(cli.json).await,
     }
+}
+
+async fn run_quickstart(json_out: bool) -> Result<(), String> {
+    use axum::{Router, extract::Path as AxumPath, http::StatusCode, routing::get};
+    use std::sync::Arc;
+    use std::time::{Duration as StdDuration, Instant};
+    use wf_registry::{AppState, RegistryRepository, SqliteRepository, build_router};
+    use wf_schema::{SOURCES_SCHEMA_VERSION, SourceLocator};
+
+    let started = Instant::now();
+    let tmp = tempfile::tempdir().map_err(|e| format!("tempdir failed: {e}"))?;
+    let model_dir = tmp.path().join("hello-weights");
+    std::fs::create_dir_all(&model_dir).map_err(|e| e.to_string())?;
+    std::fs::write(
+        model_dir.join("model.safetensors"),
+        b"weightforge-quickstart-verified-safetensors-payload-v1",
+    )
+    .map_err(|e| e.to_string())?;
+    std::fs::write(
+        model_dir.join("config.json"),
+        br#"{"architectures":["LlamaForCausalLM"],"model_type":"llama"}"#,
+    )
+    .map_err(|e| e.to_string())?;
+
+    // 1. Ephemeral in-process Registry (in-memory SQLite) + local HTTP mirror
+    let repo: Arc<dyn RegistryRepository> = Arc::new(
+        SqliteRepository::in_memory()
+            .await
+            .map_err(|e| e.to_string())?,
+    );
+    let node_key = Arc::new(SigningKeypair::generate().map_err(|e| e.to_string())?);
+    let reg_app = build_router(AppState {
+        repo,
+        ipfs: None,
+        node_id: node_key.key_id(),
+        node_key,
+        archivist_quorum: 1,
+    });
+    let reg_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .map_err(|e| e.to_string())?;
+    let reg_addr = reg_listener.local_addr().map_err(|e| e.to_string())?;
+    let reg_handle = tokio::spawn(async move {
+        let _ = axum::serve(reg_listener, reg_app).await;
+    });
+
+    let serve_root = model_dir.clone();
+    let mirror_app = Router::new().route(
+        "/{*path}",
+        get(move |AxumPath(path): AxumPath<String>| {
+            let root = serve_root.clone();
+            async move {
+                match tokio::fs::read(root.join(path)).await {
+                    Ok(bytes) => Ok(bytes),
+                    Err(_) => Err(StatusCode::NOT_FOUND),
+                }
+            }
+        }),
+    );
+    let mirror_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .map_err(|e| e.to_string())?;
+    let mirror_addr = mirror_listener.local_addr().map_err(|e| e.to_string())?;
+    let mirror_handle = tokio::spawn(async move {
+        let _ = axum::serve(mirror_listener, mirror_app).await;
+    });
+
+    // 2. Generate Ed25519 key, build manifest, sign & publish
+    let kp = SigningKeypair::generate().map_err(|e| e.to_string())?;
+    let pk = kp.public_key();
+    let now = Utc::now();
+    let key_entry = TrustKeyEntry {
+        key_id: pk.key_id().to_string(),
+        algorithm: KeyAlgorithm::Ed25519,
+        public_key_b64: pk.to_base64(),
+        not_before: now - Duration::hours(1),
+        not_after: now + Duration::days(365),
+    };
+    let trust_doc = NamespaceTrustDocV1 {
+        schema_version: NAMESPACE_TRUST_SCHEMA_VERSION.to_string(),
+        namespace: "demo".to_string(),
+        version: 1,
+        updated_at: now,
+        expires_at: now + Duration::days(365),
+        root_keys: vec![key_entry.clone()],
+        publisher_keys: vec![key_entry],
+        revoked_key_ids: vec![],
+    };
+    let trust_env =
+        sign_jcs(PAYLOAD_TYPE_NAMESPACE_TRUST, &trust_doc, &kp).map_err(|e| e.to_string())?;
+
+    let init_out = build_manifest_from_dir(&InitOptions {
+        dir: model_dir.clone(),
+        namespace: "demo".to_string(),
+        name: "hello-weights".to_string(),
+        version: "1.0.0".to_string(),
+        entity: "WeightForge Sandbox".to_string(),
+        license: "Apache-2.0".to_string(),
+        family: "llama".to_string(),
+        architecture: "LlamaForCausalLM".to_string(),
+        parameter_count: 7_000_000_000,
+        precision: "bf16".to_string(),
+        runtimes: vec!["transformers".to_string(), "vllm".to_string()],
+        generate_torrent: false,
+        trackers: vec![],
+        webseeds: vec![],
+    })?;
+    let manifest = init_out.manifest;
+    let digest = init_out.manifest_digest;
+    let manifest_env =
+        sign_jcs(PAYLOAD_TYPE_MANIFEST, &manifest, &kp).map_err(|e| e.to_string())?;
+
+    let sources = SourceBundleV1 {
+        schema_version: SOURCES_SCHEMA_VERSION.to_string(),
+        manifest_digest: digest.clone(),
+        updated_at: now,
+        sources: vec![SourceLocator::HttpMirror {
+            id: "sandbox-mirror".to_string(),
+            mirror_id: "quickstart-local".to_string(),
+            base_url: format!("http://{mirror_addr}"),
+            layout: wf_schema::MirrorLayout::PathTree,
+            supports_range: false,
+            region: Some("local".to_string()),
+        }],
+    };
+    let sources_env = sign_jcs(PAYLOAD_TYPE_SOURCES, &sources, &kp).map_err(|e| e.to_string())?;
+
+    let client = RegistryClient::new(&format!("http://{reg_addr}"));
+    client.put_trust("demo", &trust_env).await?;
+    client
+        .publish_release("demo", "hello-weights", &manifest_env)
+        .await?;
+    client.submit_sources(&digest, &sources_env).await?;
+
+    // 3. Pull & verify using shorthand `demo/hello-weights` (no :version needed!)
+    let store = LocalStore::open(tmp.path().join("wf-home"))
+        .await
+        .map_err(|e| e.to_string())?;
+    let pull_res = execute_pull(
+        &client,
+        &store,
+        &PullOptions {
+            reference: "demo/hello-weights".to_string(),
+            policy: PullPolicy::default(),
+            preferred_source: None,
+            hf_token: None,
+            bt_peer_timeout: StdDuration::from_secs(5),
+            concurrency: 2,
+            shard_globs: vec![],
+            auto_seed: false,
+        },
+    )
+    .await?;
+    let (_, files_verified) = store
+        .verify_installed_model("demo/hello-weights")
+        .await
+        .map_err(|e| e.to_string())?;
+    let compliance = generate_eu_ai_act_report(&manifest, &digest, &pull_res.trust_tier, None);
+
+    reg_handle.abort();
+    mirror_handle.abort();
+    let elapsed_ms = started.elapsed().as_millis() as u64;
+
+    if json_out {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({
+                "status": "ok",
+                "model_ref": "demo/hello-weights",
+                "manifest_digest": digest,
+                "trust_tier": pull_res.trust_tier,
+                "files_verified": files_verified,
+                "eu_ai_act_readiness": compliance.overall_readiness,
+                "elapsed_ms": elapsed_ms,
+            }))
+            .map_err(|e| e.to_string())?
+        );
+    } else {
+        println!("WeightForge Quickstart Sandbox — completed in {elapsed_ms}ms");
+        println!("  [1/4] Signed Ed25519 manifest   -> {digest}");
+        println!(
+            "  [2/4] Pulled demo/hello-weights -> {} verified artifacts (trust: {})",
+            pull_res.downloaded_artifacts, pull_res.trust_tier
+        );
+        println!("  [3/4] Verified BLAKE3 + SHA-256 -> {files_verified} files bit-exact");
+        println!(
+            "  [4/4] EU AI Act Art. 53 check   -> {:?}",
+            compliance.overall_readiness
+        );
+        println!();
+        println!("Next — use WeightForge in 1 line:");
+        println!("  Python:   import weightforge; weightforge.patch_huggingface()");
+        println!("  Terminal: wf pull <org/model> && wf export ollama <org/model>");
+    }
+    Ok(())
 }
 
 fn detect_payload_type(val: &serde_json::Value) -> Result<String, String> {

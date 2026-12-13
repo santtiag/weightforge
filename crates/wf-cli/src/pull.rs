@@ -44,18 +44,26 @@ pub async fn execute_pull(
     store: &LocalStore,
     opts: &PullOptions,
 ) -> Result<PullResult, String> {
-    // 1. Resolve manifest envelope from registry (supports `blake3:...` or `ns/name:ver`)
+    // 1. Resolve manifest envelope from registry (supports `blake3:...`, `ns/name:ver`, or `ns/name` -> latest)
     let (envelope, registry_digest) = if opts.reference.starts_with("blake3:") {
         let env = client.get_manifest_by_digest(&opts.reference).await?;
         (env, opts.reference.clone())
-    } else {
-        let (repo, version) = opts.reference.split_once(':').ok_or_else(|| {
-            "reference must be <namespace>/<name>:<version> or blake3:<hex>".to_string()
-        })?;
+    } else if let Some((repo, version)) = opts.reference.split_once(':') {
         let (ns, name) = repo
             .split_once('/')
-            .ok_or_else(|| "reference must be <namespace>/<name>:<version>".to_string())?;
+            .ok_or_else(|| "reference must be <namespace>/<name>[:<version>]".to_string())?;
         let resolved = client.get_release(ns, name, version).await?;
+        (resolved.envelope, resolved.manifest_digest)
+    } else {
+        let (ns, name) = opts.reference.split_once('/').ok_or_else(|| {
+            "reference must be <namespace>/<name>[:<version>] or blake3:<hex>".to_string()
+        })?;
+        let detail = client.get_model_detail(ns, name).await?;
+        let latest = detail
+            .releases
+            .first()
+            .ok_or_else(|| format!("model '{ns}/{name}' has no published releases"))?;
+        let resolved = client.get_release(ns, name, &latest.version).await?;
         (resolved.envelope, resolved.manifest_digest)
     };
 

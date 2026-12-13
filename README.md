@@ -34,46 +34,40 @@ flowchart LR
 
 ---
 
-## Quickstart
+## Quickstart (10 seconds)
 
-### 1. CLI & Local Registry
+Pick whichever path fits your workflow—no Docker, Postgres, or migration required to start.
 
-```bash
-# Build core binaries (Apache-2.0)
-cargo build --release --bin weightforge --bin weightforge-registry --bin weightforge-mirror
-
-# Start a federated registry node (SQLite for local dev, PostgreSQL 17 for prod)
-weightforge-registry --bind 127.0.0.1:8080 --log-format pretty
-
-# Generate publisher Ed25519 keys, sign, publish, and pull with mandatory verification
-weightforge keygen --out pub.key.json --namespace acme --trust-out trust.env.json
-weightforge init ./my-model --namespace acme --name llm-7b --version 1.0.0 --out manifest.json
-weightforge sign manifest.json --key pub.key.json --out manifest.env.json
-weightforge publish manifest.env.json --trust trust.env.json
-weightforge pull acme/llm-7b:1.0.0 --concurrency 4
-weightforge verify acme/llm-7b:1.0.0
-
-# Export compliance reports (EU AI Act Art. 53 & CycloneDX ML-BOM)
-weightforge compliance report spec/vectors/manifest_valid_safetensors.json --format eu-ai-act
-weightforge compliance report spec/vectors/manifest_valid_gguf.json --format cyclonedx
-```
-
-### 2. Zero-Rewrite Python Adoption (`huggingface_hub` Drop-In Hook)
+### Option A — 1 line in Python (zero code rewrite)
 
 ```python
 import weightforge
 
-# Strict enterprise mode: all transformers / diffusers / vllm downloads MUST come
-# from verified WeightForge mirrors/CAS (set fallback_to_hf=True to allow upstream HF fallback
-# for unregistered models; security/denylist/tamper errors ALWAYS fail closed).
-weightforge.patch_huggingface(
-    registry_url="http://127.0.0.1:8080",
-    fallback_to_hf=False,
-)
+# Routes transformers / diffusers / vLLM through verified WeightForge mirrors & CAS.
+# Set fallback_to_hf=False for strict enterprise / air-gapped verified-only mode.
+weightforge.patch_huggingface()
 
 from transformers import AutoModelForCausalLM
-model = AutoModelForCausalLM.from_pretrained("acme/llm-7b")
+model = AutoModelForCausalLM.from_pretrained("qwen/qwen2.5-7b-instruct")
 ```
+
+### Option B — Try it locally in 2 seconds (zero setup)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/santtiag/weightforge/main/scripts/install.sh | sh
+wf quickstart
+```
+
+`wf quickstart` runs a self-contained local walkthrough (Ed25519 sign -> multi-source pull -> BLAKE3 + SHA-256 verification -> EU AI Act Art. 53 check) and cleans up after itself.
+
+### Option C — 2 commands in the terminal
+
+```bash
+wf pull qwen/qwen2.5-7b-instruct
+wf export ollama qwen/qwen2.5-7b-instruct --out ./ollama-qwen
+```
+
+Need to sign and publish your own models or run a private mirror? See the [User & CLI Guide](docs/guides/user-guide.md).
 
 ---
 

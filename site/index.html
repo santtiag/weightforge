@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WeightForge — AI model weights that never vanish</title>
+    <meta
+      name="description"
+      content="Verify, mirror, and pull open-weight AI models across hubs with one line of Python or one terminal command. Apache-2.0 open-core."
+    />
+    <meta name="theme-color" content="#1849FF" />
+
+    <!-- Favicons & App Manifest -->
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="assets/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="assets/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+
+    <!-- Open Graph / Social Card -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="WeightForge — AI model weights that never vanish" />
+    <meta
+      property="og:description"
+      content="Verify, mirror, and pull open-weight AI models across hubs — in one line of Python or one command."
+    />
+    <meta property="og:image" content="assets/og-card.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="assets/og-card.png" />
+
+    <!-- Atypical Friendly Typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <a class="brand" href="#top" aria-label="WeightForge home">
+          <img src="assets/logo.svg" alt="" width="30" height="30" class="brand-mark" />
+          <span class="brand-name">WeightForge</span>
+        </a>
+        <nav class="nav" aria-label="Primary">
+          <a href="#quickstart">Quickstart</a>
+          <a href="#guarantees">Guarantees</a>
+          <a
+            href="https://github.com/santtiag/weightforge"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="nav-github"
+          >
+            GitHub
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M4.5 11.5L11.5 4.5M11.5 4.5H6M11.5 4.5V10"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- HERO -->
+      <section class="hero">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <h1>AI model weights that never&nbsp;vanish.</h1>
+            <p class="hero-lead">
+              Verify, mirror, and pull open-weight models across hubs—with one line of Python or one
+              terminal command. Open-source Apache-2.0.
+            </p>
+
+            <!-- Immediate 1-click install bar -->
+            <div class="install-bar" role="region" aria-label="Quick install command">
+              <div class="install-switch" role="tablist" aria-label="Install method">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="true"
+                  class="switch-btn is-active"
+                  data-install="python"
+                >
+                  Python
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="false"
+                  class="switch-btn"
+                  data-install="cli"
+                >
+                  CLI
+                </button>
+              </div>
+              <code class="install-cmd" id="install-cmd">pip install weightforge</code>
+              <button
+                type="button"
+                class="copy-btn"
+                id="install-copy"
+                aria-label="Copy install command"
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.8"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                  />
+                  <path
+                    d="M10.5 5.5V3.8C10.5 3.1 9.9 2.5 9.2 2.5H3.8C3.1 2.5 2.5 3.1 2.5 3.8V9.2C2.5 9.9 3.1 10.5 3.8 10.5H5.5"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                <span>Copy</span>
+              </button>
+            </div>
+
+            <div class="hero-actions">
+              <a class="btn-primary" href="#quickstart">Start in 10 seconds</a>
+              <a
+                class="btn-quiet"
+                href="https://github.com/santtiag/weightforge"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Read the source
+              </a>
+            </div>
+          </div>
+
+          <!-- Centerpiece Product Demo Video -->
+          <figure class="stage-frame">
+            <div class="video-shell">
+              <video
+                id="demo-video"
+                autoplay
+                muted
+                loop
+                playsinline
+                preload="metadata"
+                poster="assets/demo-poster.png"
+                aria-label="WeightForge 12-second demo: 1-line Python hook, 14ms failover when Hugging Face returns 503, and Ed25519 BLAKE3 verification."
+              >
+                <source src="assets/demo.webm" type="video/webm" />
+                <source src="assets/demo.mp4" type="video/mp4" />
+              </video>
+            </div>
+            <figcaption class="video-controls">
+              <div class="chapters" role="group" aria-label="Demo chapters">
+                <button type="button" class="chapter-btn is-active" data-seek="0.2">
+                  1 One line
+                </button>
+                <button type="button" class="chapter-btn" data-seek="4.2">
+                  2 Failover
+                </button>
+                <button type="button" class="chapter-btn" data-seek="8.6">
+                  3 Verified
+                </button>
+              </div>
+              <button
+                type="button"
+                class="play-toggle"
+                id="video-toggle"
+                aria-label="Pause demo video"
+              >
+                Pause
+              </button>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- EASE-OF-USE QUICKSTART -->
+      <section class="quickstart" id="quickstart">
+        <div class="container">
+          <div class="section-head">
+            <h2>Up and running in 10&nbsp;seconds.</h2>
+            <p>
+              Keep the ML stack you already use. Pick the path that fits your team—zero migration
+              required.
+            </p>
+          </div>
+
+          <div class="qs-surface">
+            <div class="qs-tabs" role="tablist" aria-label="Quickstart paths">
+              <button
+                type="button"
+                role="tab"
+                aria-selected="true"
+                class="qs-tab is-active"
+                data-tab="python"
+              >
+                Python · 1 line
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected="false"
+                class="qs-tab"
+                data-tab="terminal"
+              >
+                Terminal · 2 commands
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected="false"
+                class="qs-tab"
+                data-tab="sandbox"
+              >
+                Try locally · 0 setup
+              </button>
+            </div>
+
+            <div class="qs-panel" data-panel="python">
+              <div class="qs-panel-top">
+                <p>
+                  Drop one line at the top of your script. Existing <code>transformers</code>,
+                  <code>diffusers</code>, and <code>vLLM</code> calls automatically verify hashes
+                  and fail over to your mirrors.
+                </p>
+                <button type="button" class="copy-btn copy-snippet" data-copy-target="code-python">
+                  <span>Copy</span>
+                </button>
+              </div>
+              <pre><code id="code-python">import weightforge
+weightforge.patch_huggingface()  # fallback_to_hf=False for strict air-gapped mode
+
+from transformers import AutoModelForCausalLM
+model = AutoModelForCausalLM.from_pretrained("qwen/qwen2.5-7b-instruct")</code></pre>
+            </div>
+
+            <div class="qs-panel" data-panel="terminal" hidden>
+              <div class="qs-panel-top">
+                <p>
+                  Pull from the fastest healthy source with streaming BLAKE3 + SHA-256 verification,
+                  then export zero-copy hardlinks straight into Ollama or vLLM.
+                </p>
+                <button
+                  type="button"
+                  class="copy-btn copy-snippet"
+                  data-copy-target="code-terminal"
+                >
+                  <span>Copy</span>
+                </button>
+              </div>
+              <pre><code id="code-terminal">wf pull qwen/qwen2.5-7b-instruct
+wf export ollama qwen/qwen2.5-7b-instruct --out ./ollama-qwen</code></pre>
+            </div>
+
+            <div class="qs-panel" data-panel="sandbox" hidden>
+              <div class="qs-panel-top">
+                <p>
+                  Want to see it work before touching your infra? One command boots an ephemeral
+                  local registry, signs a sample model, pulls, verifies, and checks EU AI Act
+                  readiness in ~2&nbsp;seconds.
+                </p>
+                <button type="button" class="copy-btn copy-snippet" data-copy-target="code-sandbox">
+                  <span>Copy</span>
+                </button>
+              </div>
+              <pre><code id="code-sandbox">curl -fsSL https://raw.githubusercontent.com/santtiag/weightforge/main/scripts/install.sh | sh
+wf quickstart</code></pre>
+            </div>
+          </div>
+
+          <p class="compat-line">
+            Works natively with <span>Transformers</span> · <span>Ollama</span> · <span>vLLM</span> ·
+            <span>llama.cpp</span> · <span>LM Studio</span>
+          </p>
+        </div>
+      </section>
+
+      <!-- THREE QUIET GUARANTEES -->
+      <section class="guarantees" id="guarantees">
+        <div class="container">
+          <h2>Three quiet guarantees.</h2>
+          <div class="guarantees-grid">
+            <article class="guarantee">
+              <h3>Always reachable</h3>
+              <p>
+                Pulls seamlessly across Hugging Face, ModelScope, private HTTPS mirrors, S3, Git
+                LFS, IPFS, BitTorrent, and offline air-gapped <code>.wf.tar</code> bundles.
+              </p>
+            </article>
+            <article class="guarantee">
+              <h3>Cryptographically certain</h3>
+              <p>
+                Every weight is verified against publisher-signed Ed25519 manifests, dual BLAKE3 +
+                SHA-256 digests, and blocks unsafe <code>pickle</code> payloads by default.
+              </p>
+            </article>
+            <article class="guarantee">
+              <h3>Audit-ready out of the box</h3>
+              <p>
+                Automatic license clause detection, EU AI Act Art.&nbsp;53 readiness reports,
+                CycloneDX ML-BOM exports, and signed HTTP&nbsp;451 denylists.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="assets/logo.svg" alt="" width="22" height="22" />
+          <span>WeightForge · Apache-2.0</span>
+        </div>
+        <div class="footer-links">
+          <a
+            href="https://github.com/santtiag/weightforge/blob/main/docs/guides/user-guide.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            >User Guide</a
+          >
+          <a
+            href="https://github.com/santtiag/weightforge/blob/main/docs/operations/sre-and-runbooks.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            >SRE Runbooks</a
+          >
+          <a
+            href="https://github.com/santtiag/weightforge/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Releases</a
+          >
+          <a
+            href="https://github.com/santtiag/weightforge"
+            target="_blank"
+            rel="noopener noreferrer"
+            >GitHub</a
+          >
+        </div>
+      </div>
+    </footer>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>
