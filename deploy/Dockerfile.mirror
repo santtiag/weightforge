@@ -1,6 +1,9 @@
 # syntax=docker/dockerfile:1.7
-FROM rust:1.85-bookworm AS builder
+FROM rust:1-bookworm AS builder
 WORKDIR /src
+
+RUN apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
@@ -9,7 +12,7 @@ COPY spec/ spec/
 RUN cargo build --release --bin weightforge-mirror
 
 FROM debian:bookworm-slim AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl libssl3 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home weightforge \
     && mkdir -p /var/lib/weightforge/mirror \
