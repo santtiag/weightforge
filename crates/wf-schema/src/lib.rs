@@ -1,4 +1,5 @@
 pub mod attestation;
+pub mod denylist;
 pub mod dsse;
 pub mod error;
 pub mod jcs;
@@ -7,6 +8,9 @@ pub mod sources;
 pub mod trust;
 
 pub use attestation::{AttestationIssuer, AttestationType, AttestationV1, IssuerRole};
+pub use denylist::{
+    DENYLIST_SCHEMA_VERSION, DenylistEntry, DenylistReasonCode, DenylistTargetKind, DenylistV1,
+};
 pub use dsse::{
     DsseEnvelopeV1, DsseSignature, PAYLOAD_TYPE_ATTESTATION, PAYLOAD_TYPE_DENYLIST,
     PAYLOAD_TYPE_MANIFEST, PAYLOAD_TYPE_NAMESPACE_TRUST, PAYLOAD_TYPE_SOURCES,

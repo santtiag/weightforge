@@ -18,6 +18,9 @@ pub enum RegistryError {
     #[error("conflict: {0}")]
     Conflict(String),
 
+    #[error("denylisted: {0}")]
+    Denylisted(String),
+
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
 
@@ -38,6 +41,9 @@ impl IntoResponse for RegistryError {
             RegistryError::Unauthorized(m) => (StatusCode::UNAUTHORIZED, "unauthorized", m),
             RegistryError::NotFound(m) => (StatusCode::NOT_FOUND, "not_found", m),
             RegistryError::Conflict(m) => (StatusCode::CONFLICT, "conflict", m),
+            RegistryError::Denylisted(m) => {
+                (StatusCode::UNAVAILABLE_FOR_LEGAL_REASONS, "denylisted", m)
+            }
             RegistryError::Database(e) => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "database_error",

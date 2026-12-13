@@ -22,9 +22,9 @@ use wf_crypto::{
     verify_trust_doc_with_roots,
 };
 use wf_schema::{
-    AttestationType, AttestationV1, DsseEnvelopeV1, ModelManifestV1, NamespaceTrustDocV1,
-    PAYLOAD_TYPE_ATTESTATION, PAYLOAD_TYPE_MANIFEST, PAYLOAD_TYPE_NAMESPACE_TRUST,
-    PAYLOAD_TYPE_SOURCES, SourceBundleV1, jcs,
+    AttestationType, AttestationV1, DenylistV1, DsseEnvelopeV1, ModelManifestV1,
+    NamespaceTrustDocV1, PAYLOAD_TYPE_ATTESTATION, PAYLOAD_TYPE_DENYLIST, PAYLOAD_TYPE_MANIFEST,
+    PAYLOAD_TYPE_NAMESPACE_TRUST, PAYLOAD_TYPE_SOURCES, SourceBundleV1, jcs,
 };
 
 #[derive(Clone)]
@@ -82,6 +82,7 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/mirrors/{mirror_id}/poa",
             axum::routing::post(update_mirror_poa),
         )
+        .route("/v1/denylist", get(get_denylist).put(put_denylist))
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state)
@@ -165,6 +166,14 @@ async fn publish_release(
     }
 
     let digest = format!("blake3:{}", blake3_hex(&canonical));
+    if let Some(stored_deny) = state.repo.get_denylist().await? {
+        if let Some(hit) = stored_deny.doc.match_manifest(&digest, &manifest) {
+            return Err(RegistryError::Denylisted(format!(
+                "blocked by {} ({:?}): {}",
+                stored_deny.doc.authority, hit.reason_code, hit.summary
+            )));
+        }
+    }
     let now = Utc::now();
 
     let trust_tier = match state.repo.get_namespace_trust(&namespace).await? {
@@ -471,5 +480,53 @@ async fn update_mirror_poa(
         )));
     }
     state.repo.update_mirror_poa(&mirror_id, &req).await?;
+    Ok(StatusCode::OK)
+}
+
+async fn get_denylist(
+    State(state): State<AppState>,
+) -> Result<Json<DsseEnvelopeV1>, RegistryError> {
+    let stored = state
+        .repo
+        .get_denylist()
+        .await?
+        .ok_or_else(|| RegistryError::NotFound("no active denylist configured".to_string()))?;
+    Ok(Json(stored.envelope))
+}
+
+async fn put_denylist(
+    State(state): State<AppState>,
+    Json(envelope): Json<DsseEnvelopeV1>,
+) -> Result<StatusCode, RegistryError> {
+    if envelope.payload_type != PAYLOAD_TYPE_DENYLIST {
+        return Err(RegistryError::BadRequest(format!(
+            "expected payloadType '{PAYLOAD_TYPE_DENYLIST}', got '{}'",
+            envelope.payload_type
+        )));
+    }
+    let payload_bytes = decode_payload(&envelope)
+        .map_err(|e| RegistryError::BadRequest(format!("invalid base64 payload: {e}")))?;
+    let doc: DenylistV1 = serde_json::from_slice(&payload_bytes)
+        .map_err(|e| RegistryError::BadRequest(format!("invalid Denylist JSON: {e}")))?;
+    doc.validate()
+        .map_err(|e| RegistryError::BadRequest(format!("denylist validation failed: {e}")))?;
+
+    if let Some(existing) = state.repo.get_denylist().await? {
+        if doc.version <= existing.version {
+            return Err(RegistryError::Conflict(format!(
+                "denylist version {} must be greater than existing version {}",
+                doc.version, existing.version
+            )));
+        }
+    }
+
+    let env_json =
+        serde_json::to_string(&envelope).map_err(|e| RegistryError::Internal(e.to_string()))?;
+    let doc_json =
+        serde_json::to_string(&doc).map_err(|e| RegistryError::Internal(e.to_string()))?;
+    state
+        .repo
+        .put_denylist(doc.version, &doc.authority, &env_json, &doc_json)
+        .await?;
     Ok(StatusCode::OK)
 }

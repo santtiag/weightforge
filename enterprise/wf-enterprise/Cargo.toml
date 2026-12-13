@@ -1,0 +1,21 @@
+[package]
+name = "wf-enterprise"
+version = "0.1.0"
+edition = "2024"
+license = "LicenseRef-WeightForge-Enterprise"
+description = "WeightForge Enterprise commercial extensions: SSO/OIDC JWT, RBAC, Policy & Approval Engine, BLAKE3 Hash-Chained Audit Log, and Air-Gapped Fleet Delta Sync."
+
+[dependencies]
+base64 = "0.22"
+blake3 = "1"
+chrono = { version = "0.4", features = ["serde"] }
+ed25519-dalek = { version = "2", features = ["zeroize"] }
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+wf-core = { path = "../../crates/wf-core" }
+wf-crypto = { path = "../../crates/wf-crypto" }
+wf-schema = { path = "../../crates/wf-schema" }
+
+[workspace]

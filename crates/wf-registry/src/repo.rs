@@ -6,12 +6,21 @@ use crate::models::{
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use sqlx::{PgPool, SqlitePool};
-use wf_schema::{DsseEnvelopeV1, ModelManifestV1, NamespaceTrustDocV1};
+use wf_schema::{DenylistV1, DsseEnvelopeV1, ModelManifestV1, NamespaceTrustDocV1};
 
 const SQLITE_MIGRATION: &str = include_str!("../migrations/sqlite/0001_initial.sql");
 const SQLITE_MIGRATION_0002: &str = include_str!("../migrations/sqlite/0002_mirrors.sql");
+const SQLITE_MIGRATION_0003: &str = include_str!("../migrations/sqlite/0003_denylist.sql");
 const POSTGRES_MIGRATION: &str = include_str!("../migrations/postgres/0001_initial.sql");
 const POSTGRES_MIGRATION_0002: &str = include_str!("../migrations/postgres/0002_mirrors.sql");
+const POSTGRES_MIGRATION_0003: &str = include_str!("../migrations/postgres/0003_denylist.sql");
+
+#[derive(Debug, Clone)]
+pub struct StoredDenylist {
+    pub version: u64,
+    pub envelope: DsseEnvelopeV1,
+    pub doc: DenylistV1,
+}
 
 #[derive(Debug, Clone)]
 pub struct StoredTrustDoc {
@@ -112,6 +121,16 @@ pub trait RegistryRepository: Send + Sync {
     ) -> Result<(), RegistryError>;
 
     async fn list_mirrors(&self, include_private: bool) -> Result<Vec<MirrorInfo>, RegistryError>;
+
+    async fn get_denylist(&self) -> Result<Option<StoredDenylist>, RegistryError>;
+
+    async fn put_denylist(
+        &self,
+        version: u64,
+        authority: &str,
+        envelope_json: &str,
+        doc_json: &str,
+    ) -> Result<(), RegistryError>;
 }
 
 // ========================== SQLITE REPOSITORY ==========================
@@ -126,6 +145,7 @@ impl SqliteRepository {
         let pool = SqlitePool::connect(url).await?;
         sqlx::raw_sql(SQLITE_MIGRATION).execute(&pool).await?;
         sqlx::raw_sql(SQLITE_MIGRATION_0002).execute(&pool).await?;
+        sqlx::raw_sql(SQLITE_MIGRATION_0003).execute(&pool).await?;
         Ok(Self { pool })
     }
 
@@ -694,6 +714,52 @@ impl RegistryRepository for SqliteRepository {
             })
             .collect())
     }
+
+    async fn get_denylist(&self) -> Result<Option<StoredDenylist>, RegistryError> {
+        let row = sqlx::query_as::<_, (i64, String, String)>(
+            "SELECT version, envelope_json, doc_json FROM denylists WHERE id = 1",
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        match row {
+            Some((ver, env_json, doc_json)) => Ok(Some(StoredDenylist {
+                version: ver as u64,
+                envelope: serde_json::from_str(&env_json)
+                    .map_err(|e| RegistryError::Internal(e.to_string()))?,
+                doc: serde_json::from_str(&doc_json)
+                    .map_err(|e| RegistryError::Internal(e.to_string()))?,
+            })),
+            None => Ok(None),
+        }
+    }
+
+    async fn put_denylist(
+        &self,
+        version: u64,
+        authority: &str,
+        envelope_json: &str,
+        doc_json: &str,
+    ) -> Result<(), RegistryError> {
+        let now = Utc::now().to_rfc3339();
+        sqlx::query(
+            "INSERT INTO denylists (id, version, authority, envelope_json, doc_json, updated_at)
+             VALUES (1, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET
+               version = excluded.version,
+               authority = excluded.authority,
+               envelope_json = excluded.envelope_json,
+               doc_json = excluded.doc_json,
+               updated_at = excluded.updated_at",
+        )
+        .bind(version as i64)
+        .bind(authority)
+        .bind(envelope_json)
+        .bind(doc_json)
+        .bind(&now)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
 }
 
 // ========================== POSTGRES REPOSITORY ==========================
@@ -708,6 +774,9 @@ impl PostgresRepository {
         let pool = PgPool::connect(url).await?;
         sqlx::raw_sql(POSTGRES_MIGRATION).execute(&pool).await?;
         sqlx::raw_sql(POSTGRES_MIGRATION_0002)
+            .execute(&pool)
+            .await?;
+        sqlx::raw_sql(POSTGRES_MIGRATION_0003)
             .execute(&pool)
             .await?;
         Ok(Self { pool })
@@ -1270,5 +1339,51 @@ impl RegistryRepository for PostgresRepository {
                 status: r.7,
             })
             .collect())
+    }
+
+    async fn get_denylist(&self) -> Result<Option<StoredDenylist>, RegistryError> {
+        let row = sqlx::query_as::<_, (i64, String, String)>(
+            "SELECT version, envelope_json, doc_json FROM denylists WHERE id = 1",
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        match row {
+            Some((ver, env_json, doc_json)) => Ok(Some(StoredDenylist {
+                version: ver as u64,
+                envelope: serde_json::from_str(&env_json)
+                    .map_err(|e| RegistryError::Internal(e.to_string()))?,
+                doc: serde_json::from_str(&doc_json)
+                    .map_err(|e| RegistryError::Internal(e.to_string()))?,
+            })),
+            None => Ok(None),
+        }
+    }
+
+    async fn put_denylist(
+        &self,
+        version: u64,
+        authority: &str,
+        envelope_json: &str,
+        doc_json: &str,
+    ) -> Result<(), RegistryError> {
+        let now = Utc::now();
+        sqlx::query(
+            "INSERT INTO denylists (id, version, authority, envelope_json, doc_json, updated_at)
+             VALUES (1, $1, $2, $3, $4, $5)
+             ON CONFLICT(id) DO UPDATE SET
+               version = EXCLUDED.version,
+               authority = EXCLUDED.authority,
+               envelope_json = EXCLUDED.envelope_json,
+               doc_json = EXCLUDED.doc_json,
+               updated_at = EXCLUDED.updated_at",
+        )
+        .bind(version as i64)
+        .bind(authority)
+        .bind(envelope_json)
+        .bind(doc_json)
+        .bind(now)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 }

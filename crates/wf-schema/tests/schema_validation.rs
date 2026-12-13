@@ -1,6 +1,6 @@
 use serde_json::Value;
 use std::path::PathBuf;
-use wf_schema::{AttestationV1, ModelManifestV1, NamespaceTrustDocV1, SourceBundleV1};
+use wf_schema::{AttestationV1, DenylistV1, ModelManifestV1, NamespaceTrustDocV1, SourceBundleV1};
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -32,6 +32,7 @@ fn all_five_json_schemas_compile_as_draft_2020_12() {
         "spec/schemas/attestation.v1.schema.json",
         "spec/schemas/namespace-trust.v1.schema.json",
         "spec/schemas/dsse-envelope.v1.schema.json",
+        "spec/schemas/denylist.v1.schema.json",
     ] {
         let _validator = compile_schema(schema_path);
     }
@@ -117,4 +118,14 @@ fn valid_sources_attestation_and_trust_vectors_pass() {
     );
     let trust: NamespaceTrustDocV1 = serde_json::from_value(trust_val).expect("deserialize trust");
     trust.validate().expect("validate trust");
+
+    let deny_validator = compile_schema("spec/schemas/denylist.v1.schema.json");
+    let deny_val = load_json("spec/vectors/denylist_valid.json");
+    assert!(
+        deny_validator.is_valid(&deny_val),
+        "denylist vector errors: {:?}",
+        deny_validator.iter_errors(&deny_val).collect::<Vec<_>>()
+    );
+    let denylist: DenylistV1 = serde_json::from_value(deny_val).expect("deserialize denylist");
+    denylist.validate().expect("validate denylist");
 }

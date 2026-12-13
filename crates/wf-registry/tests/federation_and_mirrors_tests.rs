@@ -212,3 +212,45 @@ async fn mirror_directory_ranks_by_poa_and_hides_private_mirrors() {
     assert_eq!(dir.mirrors[2].mirror_id, "mir-corrupt");
     assert_eq!(dir.mirrors[2].status, "suspended");
 }
+
+#[tokio::test]
+async fn registry_signed_denylist_blocks_publish_with_http_451() {
+    let repo = Arc::new(SqliteRepository::in_memory().await.unwrap());
+    let url = spawn_registry_with_repo(repo).await;
+    let http = reqwest::Client::new();
+
+    let manifest = load_gguf_manifest();
+    let digest = wf_crypto::manifest_digest(&manifest).unwrap();
+    let kp = SigningKeypair::from_seed([0x91; 32]);
+
+    let denylist = wf_schema::DenylistV1 {
+        schema_version: wf_schema::DENYLIST_SCHEMA_VERSION.to_string(),
+        version: 1,
+        authority: "Trust & Safety".to_string(),
+        updated_at: Utc::now(),
+        entries: vec![wf_schema::DenylistEntry {
+            digest: digest.clone(),
+            target_kind: wf_schema::DenylistTargetKind::Manifest,
+            reason_code: wf_schema::DenylistReasonCode::Malware,
+            summary: "Blocked in denylist test".to_string(),
+            effective_at: Utc::now(),
+        }],
+    };
+    let deny_env = sign_jcs(wf_schema::PAYLOAD_TYPE_DENYLIST, &denylist, &kp).unwrap();
+    let put_resp = http
+        .put(format!("{url}/v1/denylist"))
+        .json(&deny_env)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(put_resp.status().as_u16(), 200);
+
+    let m_env = sign_jcs(PAYLOAD_TYPE_MANIFEST, &manifest, &kp).unwrap();
+    let pub_resp = http
+        .post(format!("{url}/v1/models/qwen/qwen2.5-7b-instruct/releases"))
+        .json(&m_env)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(pub_resp.status().as_u16(), 451);
+}

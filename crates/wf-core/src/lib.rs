@@ -1,7 +1,17 @@
+pub mod compliance;
 pub mod integrations;
+pub mod reputation;
 pub mod serve;
 
+pub use compliance::{
+    EuAiActComplianceReport, LicenseAnalysis, analyze_license_text,
+    build_signed_compliance_attestation, generate_cyclonedx_ml_bom, generate_eu_ai_act_report,
+};
 pub use integrations::{ExportResult, ExportRuntime, export_installed_model};
+pub use reputation::{
+    ArchivistMetrics, MirrorMetrics, PublisherMetrics, ReputationScore, ReputationTier,
+    score_archivist, score_mirror, score_publisher,
+};
 pub use serve::{ServeBackend, ServeState, build_openai_router};
 
 /// Explicit three-tier trust classification per `spec/protocol/signing-and-trust.md`.

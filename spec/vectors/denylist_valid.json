@@ -1,0 +1,15 @@
+{
+  "schema_version": "weightforge.denylist/v1",
+  "version": 1,
+  "authority": "WeightForge Trust & Safety",
+  "updated_at": "2026-12-11T19:00:00Z",
+  "entries": [
+    {
+      "digest": "blake3:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "target_kind": "manifest",
+      "reason_code": "malware",
+      "summary": "Confirmed malicious pickle payload executing arbitrary shell commands on load.",
+      "effective_at": "2026-12-11T19:00:00Z"
+    }
+  ]
+}

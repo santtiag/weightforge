@@ -13,8 +13,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use tokio::net::TcpListener;
 use wf_core::{
-    ExportRuntime, PullPolicy, ServeBackend, ServeState, build_openai_router,
-    export_installed_model,
+    ExportRuntime, PullPolicy, ServeBackend, ServeState, analyze_license_text, build_openai_router,
+    build_signed_compliance_attestation, export_installed_model, generate_cyclonedx_ml_bom,
+    generate_eu_ai_act_report,
 };
 use wf_crypto::{
     PublicKeyRef, SigningKeypair, add_signature, decode_payload, manifest_digest, sign_jcs,
@@ -259,6 +260,36 @@ pub enum Commands {
         #[command(subcommand)]
         action: BundleCommands,
     },
+
+    /// License analysis, EU AI Act Art. 53 reporting, and CycloneDX 1.6 ML-BOM generation.
+    Compliance {
+        #[command(subcommand)]
+        action: ComplianceCommands,
+    },
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum ComplianceFormat {
+    EuAiAct,
+    Cyclonedx,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ComplianceCommands {
+    /// Generate an EU AI Act Art. 53 compliance report or CycloneDX 1.6 ML-BOM from a manifest.
+    Report {
+        manifest: PathBuf,
+        #[arg(long, value_enum, default_value_t = ComplianceFormat::EuAiAct)]
+        format: ComplianceFormat,
+        #[arg(long)]
+        license_file: Option<PathBuf>,
+        #[arg(long)]
+        sign_key: Option<PathBuf>,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Analyze raw license text for MAU/revenue thresholds, MaaS, AUP, and synthetic data restrictions.
+    AnalyzeLicense { license_file: PathBuf },
 }
 
 #[derive(Debug, Subcommand)]
@@ -910,6 +941,71 @@ pub async fn execute(cli: Cli) -> Result<(), String> {
                 }
             }
         }
+
+        Commands::Compliance { action } => match action {
+            ComplianceCommands::Report {
+                manifest,
+                format,
+                license_file,
+                sign_key,
+                out,
+            } => {
+                let raw = std::fs::read_to_string(&manifest).map_err(|e| e.to_string())?;
+                let parsed: ModelManifestV1 =
+                    serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+                parsed.validate().map_err(|e| e.to_string())?;
+                let digest = manifest_digest(&parsed).map_err(|e| e.to_string())?;
+                let lic_text = match license_file {
+                    Some(p) => Some(std::fs::read_to_string(&p).map_err(|e| e.to_string())?),
+                    None => None,
+                };
+
+                let output_json = match format {
+                    ComplianceFormat::EuAiAct => {
+                        let report = generate_eu_ai_act_report(
+                            &parsed,
+                            &digest,
+                            "verified_publisher",
+                            lic_text.as_deref(),
+                        );
+                        if let Some(key_path) = sign_key {
+                            let kp = SigningKeypair::load_from_path(&key_path)
+                                .map_err(|e| e.to_string())?;
+                            let att = build_signed_compliance_attestation(
+                                &report,
+                                "WeightForge Compliance CLI",
+                                &kp,
+                            )?;
+                            serde_json::to_string_pretty(&att).map_err(|e| e.to_string())?
+                        } else {
+                            serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+                        }
+                    }
+                    ComplianceFormat::Cyclonedx => {
+                        let bom = generate_cyclonedx_ml_bom(&parsed, &digest);
+                        serde_json::to_string_pretty(&bom).map_err(|e| e.to_string())?
+                    }
+                };
+
+                if let Some(out_path) = out {
+                    std::fs::write(&out_path, format!("{output_json}\n"))
+                        .map_err(|e| e.to_string())?;
+                    println!("Written: {}", out_path.display());
+                } else {
+                    println!("{output_json}");
+                }
+                Ok(())
+            }
+            ComplianceCommands::AnalyzeLicense { license_file } => {
+                let raw = std::fs::read_to_string(&license_file).map_err(|e| e.to_string())?;
+                let analysis = analyze_license_text(&raw);
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&analysis).map_err(|e| e.to_string())?
+                );
+                Ok(())
+            }
+        },
     }
 }
 

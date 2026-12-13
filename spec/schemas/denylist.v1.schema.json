@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weightforge.org/schemas/denylist.v1.schema.json",
+  "title": "WeightForge Signed Hash Denylist v1",
+  "description": "Transparent, cryptographically signed hash denylist for legal takedowns, malware, or CSAM safety compliance.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "version", "authority", "updated_at", "entries"],
+  "properties": {
+    "schema_version": { "const": "weightforge.denylist/v1" },
+    "version": { "type": "integer", "minimum": 1 },
+    "authority": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["digest", "target_kind", "reason_code", "summary", "effective_at"],
+        "properties": {
+          "digest": {
+            "type": "string",
+            "pattern": "^(blake3:)?[a-f0-9]{64}$"
+          },
+          "target_kind": {
+            "type": "string",
+            "enum": ["manifest", "artifact_blake3"]
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": ["csam", "malware", "legal_takedown", "critical_vulnerability"]
+          },
+          "summary": { "type": "string", "minLength": 1, "maxLength": 512 },
+          "effective_at": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  }
+}
