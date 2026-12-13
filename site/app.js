@@ -81,7 +81,7 @@
     });
   });
 
-  // 3. Demo Video Chapter Scrubbers & Play/Pause
+  // 3. Cinema Film Chapter Scrubbers & Play/Pause
   const video = document.getElementById("demo-video");
   const toggleBtn = document.getElementById("video-toggle");
   const chapterBtns = document.querySelectorAll(".chapter-btn");
@@ -95,7 +95,7 @@
 
     const syncChapter = () => {
       const t = video.currentTime || 0;
-      const activeIdx = t < 4.0 ? 0 : t < 8.5 ? 1 : 2;
+      const activeIdx = t < 4.0 ? 0 : t < 8.2 ? 1 : 2;
       chapterBtns.forEach((b, idx) => b.classList.toggle("is-active", idx === activeIdx));
     };
 

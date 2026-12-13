@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>WeightForge Demo Film</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        width: 1280px;
+        height: 720px;
+        overflow: hidden;
+        background: #141413;
+        color: #f3f1ec;
+        font-family: "Adwaita Sans", "DejaVu Sans", system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .stage {
+        position: relative;
+        width: 1280px;
+        height: 720px;
+        background: #141413;
+        overflow: hidden;
+      }
+
+      /* Subtle architectural studio dot field */
+      .dot-grid {
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(rgba(243, 241, 236, 0.065) 1px, transparent 1px);
+        background-size: 28px 28px;
+        pointer-events: none;
+      }
+
+      /* Dynamic studio spotlight that shifts subtly from vermilion to botanical sage */
+      .glow-warm {
+        position: absolute;
+        width: 900px;
+        height: 600px;
+        left: 190px;
+        top: 60px;
+        background: radial-gradient(
+          ellipse at center,
+          rgba(232, 80, 42, 0.14) 0%,
+          rgba(232, 80, 42, 0.03) 45%,
+          transparent 72%
+        );
+        pointer-events: none;
+      }
+
+      .glow-sage {
+        position: absolute;
+        width: 900px;
+        height: 600px;
+        left: 190px;
+        top: 60px;
+        background: radial-gradient(
+          ellipse at center,
+          rgba(52, 199, 137, 0.16) 0%,
+          rgba(52, 199, 137, 0.03) 48%,
+          transparent 72%
+        );
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .scene {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 56px 84px;
+        opacity: 0;
+        will-change: opacity, transform;
+      }
+
+      /* ================= SCENE 1: ONE LINE ================= */
+      .editor {
+        width: 960px;
+        background: #1c1c1a;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: 20px;
+        box-shadow: 0 36px 90px -24px rgba(0, 0, 0, 0.65),
+          inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        overflow: hidden;
+      }
+
+      .editor-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 18px 26px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        background: rgba(255, 255, 255, 0.015);
+      }
+
+      .dots {
+        display: flex;
+        gap: 9px;
+      }
+
+      .dot {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: rgba(243, 241, 236, 0.18);
+      }
+
+      .editor-title {
+        font-family: "Adwaita Mono", "DejaVu Sans Mono", monospace;
+        font-size: 15px;
+        color: #8f8c84;
+        letter-spacing: 0.01em;
+      }
+
+      .editor-tag {
+        font-size: 13px;
+        font-weight: 600;
+        color: #8f8c84;
+      }
+
+      .code-body {
+        padding: 46px 46px 52px;
+        font-family: "Adwaita Mono", "DejaVu Sans Mono", monospace;
+        font-size: 24px;
+        line-height: 1.95;
+        letter-spacing: -0.01em;
+      }
+
+      .code-line {
+        position: relative;
+        min-height: 46px;
+        display: flex;
+        align-items: center;
+      }
+
+      .code-line > span {
+        position: relative;
+        z-index: 1;
+        white-space: pre;
+      }
+
+      .tok-kw {
+        color: #f06543;
+      }
+      .tok-fn {
+        color: #f3f1ec;
+        font-weight: 600;
+      }
+      .tok-str {
+        color: #54d19c;
+      }
+      .tok-dim {
+        color: #8f8c84;
+      }
+
+      .cursor {
+        display: inline-block;
+        width: 11px;
+        height: 26px;
+        background: #e8502a;
+        vertical-align: -4px;
+        margin-left: 2px;
+        border-radius: 2px;
+      }
+
+      .hook-highlight {
+        position: absolute;
+        left: -14px;
+        right: -14px;
+        top: -2px;
+        bottom: -2px;
+        border-radius: 10px;
+        background: rgba(232, 80, 42, 0.11);
+        border-left: 3px solid #e8502a;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .scene-caption {
+        margin-top: 34px;
+        font-size: 20px;
+        font-weight: 500;
+        color: #a6a39b;
+        letter-spacing: -0.01em;
+      }
+
+      .scene-caption strong {
+        color: #f3f1ec;
+        font-weight: 600;
+      }
+
+      /* ================= SCENE 2: FAILOVER CANVAS ================= */
+      .scene2-wrap {
+        width: 1080px;
+        display: flex;
+        flex-direction: column;
+        gap: 34px;
+      }
+
+      .scene2-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+
+      .scene2-title {
+        font-size: 32px;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        color: #f3f1ec;
+      }
+
+      .scene2-latency {
+        font-family: "Adwaita Mono", "DejaVu Sans Mono", monospace;
+        font-size: 17px;
+        color: #54d19c;
+        opacity: 0;
+      }
+
+      .topology-svg {
+        width: 1080px;
+        height: 360px;
+        display: block;
+      }
+
+      .stream-row {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .stream-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-family: "Adwaita Mono", "DejaVu Sans Mono", monospace;
+        font-size: 16px;
+        color: #9e9b93;
+      }
+
+      .stream-pct {
+        color: #f3f1ec;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .stream-track {
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        overflow: hidden;
+      }
+
+      .stream-fill {
+        height: 100%;
+        width: 0%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #e8502a 0%, #34c789 100%);
+      }
+
+      /* ================= SCENE 3: VERIFIED FINALE ================= */
+      .seal-wrap {
+        position: relative;
+        width: 164px;
+        height: 164px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 34px;
+      }
+
+      .seal-ring {
+        position: absolute;
+        inset: 0;
+      }
+
+      .finale-title {
+        font-size: 56px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        color: #f3f1ec;
+        margin-bottom: 18px;
+      }
+
+      .finale-meta {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        font-family: "Adwaita Mono", "DejaVu Sans Mono", monospace;
+        font-size: 17px;
+        color: #a6a39b;
+      }
+
+      .finale-meta .ok {
+        color: #54d19c;
+        font-weight: 600;
+      }
+
+      .finale-digest {
+        margin-top: 26px;
+        padding: 10px 20px;
+        border-radius: 999px;
+        background: rgba(52, 199, 137, 0.1);
+        border: 1px solid rgba(52, 199, 137, 0.25);
+        font-family: "Adwaita Mono", "DejaVu Sans Mono", monospace;
+        font-size: 15px;
+        color: #7ee3b6;
+      }
+
+      /* Minimal 2px bottom progress hairline */
+      .global-progress {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        height: 3px;
+        width: 0%;
+        background: #e8502a;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="dot-grid"></div>
+      <div class="glow-warm" id="glow-warm"></div>
+      <div class="glow-sage" id="glow-sage"></div>
+
+      <!-- SCENE 1: ONE LINE -->
+      <div class="scene" id="scene1">
+        <div class="editor">
+          <div class="editor-bar">
+            <div class="dots">
+              <span class="dot"></span>
+              <span class="dot"></span>
+              <span class="dot"></span>
+            </div>
+            <span class="editor-title">inference.py</span>
+            <span class="editor-tag">Zero code rewrite</span>
+          </div>
+          <div class="code-body">
+            <div class="code-line"><span id="l1"></span></div>
+            <div class="code-line"><div class="hook-highlight" id="hook-hl"></div><span id="l2-text"></span></div>
+            <div class="code-line" style="margin-top: 10px"><span id="l3"></span></div>
+          </div>
+        </div>
+        <div class="scene-caption">
+          Keep your <strong>transformers</strong>, <strong>vLLM</strong>, and
+          <strong>diffusers</strong> stack untouched.
+        </div>
+      </div>
+
+      <!-- SCENE 2: FAILOVER TOPOLOGY -->
+      <div class="scene" id="scene2">
+        <div class="scene2-wrap">
+          <div class="scene2-head">
+            <div class="scene2-title">Automatic failover. Zero downtime.</div>
+            <div class="scene2-latency" id="s2-latency">14 ms reroute · streaming</div>
+          </div>
+
+          <svg class="topology-svg" viewBox="0 0 1080 360" fill="none">
+            <defs>
+              <linearGradient id="activeGrad" x1="250" y1="180" x2="730" y2="180" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#E8502A" />
+                <stop offset="100%" stop-color="#34C789" />
+              </linearGradient>
+            </defs>
+
+            <!-- Curves -->
+            <path
+              id="path-hf"
+              d="M 248 180 C 440 180, 500 66, 720 66"
+              stroke="rgba(243,241,236,0.22)"
+              stroke-width="2.5"
+              stroke-dasharray="6 6"
+            />
+            <path
+              id="path-mirror-bg"
+              d="M 248 180 C 440 180, 520 180, 720 180"
+              stroke="rgba(255,255,255,0.08)"
+              stroke-width="3"
+            />
+            <path
+              id="path-mirror-active"
+              d="M 248 180 C 440 180, 520 180, 720 180"
+              stroke="url(#activeGrad)"
+              stroke-width="3.5"
+              stroke-linecap="round"
+              stroke-dasharray="480"
+              stroke-dashoffset="480"
+            />
+            <path
+              id="path-ipfs"
+              d="M 248 180 C 440 180, 500 294, 720 294"
+              stroke="rgba(255,255,255,0.08)"
+              stroke-width="2"
+            />
+
+            <!-- Traveling light packet on active curve -->
+            <circle id="packet" cx="248" cy="180" r="6" fill="#54D19C" opacity="0" />
+
+            <!-- Origin Node -->
+            <rect
+              x="16"
+              y="138"
+              width="232"
+              height="84"
+              rx="16"
+              fill="#1C1C1A"
+              stroke="rgba(255,255,255,0.12)"
+              stroke-width="1.5"
+            />
+            <circle cx="46" cy="180" r="6" fill="#E8502A" />
+            <text
+              x="66"
+              y="175"
+              fill="#F3F1EC"
+              font-size="18"
+              font-weight="600"
+              font-family="Adwaita Sans, DejaVu Sans, sans-serif"
+            >
+              Your Pipeline
+            </text>
+            <text
+              x="66"
+              y="199"
+              fill="#8F8C84"
+              font-size="13"
+              font-family="Adwaita Mono, DejaVu Sans Mono, monospace"
+            >
+              qwen/qwen2.5-7b
+            </text>
+
+            <!-- Target 1: Hugging Face (503 outage) -->
+            <g id="node-hf">
+              <rect
+                id="node-hf-box"
+                x="720"
+                y="24"
+                width="344"
+                height="84"
+                rx="16"
+                fill="#1C1C1A"
+                stroke="rgba(255,255,255,0.1)"
+                stroke-width="1.5"
+              />
+              <circle id="node-hf-dot" cx="750" cy="66" r="6" fill="#8F8C84" />
+              <text
+                x="772"
+                y="61"
+                fill="#F3F1EC"
+                font-size="18"
+                font-weight="600"
+                font-family="Adwaita Sans, DejaVu Sans, sans-serif"
+              >
+                Hugging Face Hub
+              </text>
+              <text
+                id="node-hf-sub"
+                x="772"
+                y="85"
+                fill="#8F8C84"
+                font-size="13"
+                font-family="Adwaita Mono, DejaVu Sans Mono, monospace"
+              >
+                connecting...
+              </text>
+            </g>
+
+            <!-- Target 2: Private Mirror (active failover) -->
+            <g id="node-mirror">
+              <rect
+                id="node-mirror-box"
+                x="720"
+                y="138"
+                width="344"
+                height="84"
+                rx="16"
+                fill="#1C1C1A"
+                stroke="rgba(255,255,255,0.1)"
+                stroke-width="1.5"
+              />
+              <circle id="node-mirror-dot" cx="750" cy="180" r="6" fill="#8F8C84" />
+              <text
+                x="772"
+                y="175"
+                fill="#F3F1EC"
+                font-size="18"
+                font-weight="600"
+                font-family="Adwaita Sans, DejaVu Sans, sans-serif"
+              >
+                Private Mirror · eu-central
+              </text>
+              <text
+                id="node-mirror-sub"
+                x="772"
+                y="199"
+                fill="#8F8C84"
+                font-size="13"
+                font-family="Adwaita Mono, DejaVu Sans Mono, monospace"
+              >
+                standby · PoA 99.98%
+              </text>
+            </g>
+
+            <!-- Target 3: IPFS / S3 / BitTorrent -->
+            <g opacity="0.65">
+              <rect
+                x="720"
+                y="252"
+                width="344"
+                height="84"
+                rx="16"
+                fill="#1C1C1A"
+                stroke="rgba(255,255,255,0.08)"
+                stroke-width="1.5"
+              />
+              <circle cx="750" cy="294" r="5" fill="#65625B" />
+              <text
+                x="772"
+                y="289"
+                fill="#D2CFC7"
+                font-size="18"
+                font-weight="600"
+                font-family="Adwaita Sans, DejaVu Sans, sans-serif"
+              >
+                IPFS · S3 · BitTorrent
+              </text>
+              <text
+                x="772"
+                y="313"
+                fill="#7D7A72"
+                font-size="13"
+                font-family="Adwaita Mono, DejaVu Sans Mono, monospace"
+              >
+                3 verified fallbacks ready
+              </text>
+            </g>
+          </svg>
+
+          <div class="stream-row">
+            <div class="stream-meta">
+              <span id="stream-label">Streaming BLAKE3 + SHA-256 verification</span>
+              <span class="stream-pct" id="stream-pct">0%</span>
+            </div>
+            <div class="stream-track">
+              <div class="stream-fill" id="stream-fill"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCENE 3: VERIFIED FINALE -->
+      <div class="scene" id="scene3">
+        <div class="seal-wrap">
+          <svg class="seal-ring" viewBox="0 0 164 164" fill="none">
+            <circle cx="82" cy="82" r="76" stroke="rgba(255,255,255,0.08)" stroke-width="2.5" />
+            <circle
+              id="seal-arc"
+              cx="82"
+              cy="82"
+              r="76"
+              stroke="#34C789"
+              stroke-width="3.5"
+              stroke-linecap="round"
+              stroke-dasharray="478"
+              stroke-dashoffset="478"
+              transform="rotate(-90 82 82)"
+            />
+          </svg>
+          <!-- Calibration Weight Mark (inverted crisp warm bone + vermilion + sage) -->
+          <svg width="78" height="78" viewBox="0 0 64 64" fill="none">
+            <path
+              d="M23 21V16.5C23 11.8056 26.8056 8 31.5 8H32.5C37.1944 8 41 11.8056 41 16.5V21"
+              stroke="#E8502A"
+              stroke-width="5.5"
+              stroke-linecap="round"
+            />
+            <path
+              d="M16.8 22.5C17.3 20.4 19.2 19 21.4 19H42.6C44.8 19 46.7 20.4 47.2 22.5L53.3 49.4C54 52.5 51.6 55.5 48.4 55.5H15.6C12.4 55.5 10 52.5 10.7 49.4L16.8 22.5Z"
+              fill="#F3F1EC"
+            />
+            <path d="M32 28.2L40.2 37.5L32 46.8L23.8 37.5L32 28.2Z" fill="#2AB37B" />
+            <path d="M32 32.5L36.4 37.5L32 42.5L27.6 37.5L32 32.5Z" fill="#141413" />
+          </svg>
+        </div>
+
+        <div class="finale-title">Verified bit-for-bit.</div>
+        <div class="finale-meta">
+          <span class="ok">Ed25519 Signed</span>
+          <span>·</span>
+          <span>SafeTensors</span>
+          <span>·</span>
+          <span>EU AI Act Art. 53 Ready</span>
+          <span>·</span>
+          <span>Ollama / vLLM / Transformers</span>
+        </div>
+        <div class="finale-digest">blake3:72a673eb5979cd3b...40fb61d2d4f7350</div>
+      </div>
+
+      <div class="global-progress" id="global-progress"></div>
+    </div>
+
+    <script>
+      const clamp01 = (v) => Math.max(0, Math.min(1, v));
+      const easeOut = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+
+      function renderCodeLine1(chars) {
+        const full = "import weightforge";
+        const s = full.slice(0, chars);
+        if (s.length <= 6) return `<span class="tok-kw">${s}</span>`;
+        return `<span class="tok-kw">import</span> <span class="tok-fn">${s.slice(7)}</span>`;
+      }
+
+      function renderCodeLine2(chars) {
+        const full = "weightforge.patch_huggingface()";
+        const s = full.slice(0, chars);
+        return `<span class="tok-fn">${s}</span>`;
+      }
+
+      function renderCodeLine3(chars) {
+        const full = 'model = AutoModelForCausalLM.from_pretrained("qwen/qwen2.5-7b")';
+        const s = full.slice(0, chars);
+        const quoteIdx = s.indexOf('"');
+        if (quoteIdx === -1) return `<span class="tok-dim">${s}</span>`;
+        const before = s.slice(0, quoteIdx);
+        const rest = s.slice(quoteIdx);
+        const endQuote = rest.indexOf('"', 1);
+        if (endQuote === -1) {
+          return `<span class="tok-dim">${before}</span><span class="tok-str">${rest}</span>`;
+        }
+        return (
+          `<span class="tok-dim">${before}</span>` +
+          `<span class="tok-str">${rest.slice(0, endQuote + 1)}</span>` +
+          `<span class="tok-dim">${rest.slice(endQuote + 1)}</span>`
+        );
+      }
+
+      window.renderAt = function renderAt(t) {
+        const s1 = document.getElementById("scene1");
+        const s2 = document.getElementById("scene2");
+        const s3 = document.getElementById("scene3");
+        const glowWarm = document.getElementById("glow-warm");
+        const glowSage = document.getElementById("glow-sage");
+        const globalProg = document.getElementById("global-progress");
+
+        globalProg.style.width = `${(t / 12) * 100}%`;
+        globalProg.style.background = t >= 8.0 ? "#34C789" : "#E8502A";
+
+        // Scene crossfade envelopes
+        const s1In = easeOut(t / 0.35);
+        const s1Out = 1 - easeOut((t - 3.65) / 0.35);
+        const s1Alpha = clamp01(Math.min(s1In, s1Out));
+
+        const s2In = easeOut((t - 3.95) / 0.4);
+        const s2Out = 1 - easeOut((t - 7.95) / 0.35);
+        const s2Alpha = clamp01(Math.min(s2In, s2Out));
+
+        const s3In = easeOut((t - 8.2) / 0.45);
+        const s3Out = 1 - easeOut((t - 11.6) / 0.4);
+        const s3Alpha = clamp01(Math.min(s3In, s3Out));
+
+        s1.style.opacity = s1Alpha.toFixed(3);
+        s1.style.transform = `translateY(${(1 - s1In) * 14}px) scale(${0.98 + s1Alpha * 0.02})`;
+
+        s2.style.opacity = s2Alpha.toFixed(3);
+        s2.style.transform = `translateY(${(1 - s2In) * 14}px)`;
+
+        s3.style.opacity = s3Alpha.toFixed(3);
+        s3.style.transform = `translateY(${(1 - s3In) * 16}px) scale(${0.97 + s3In * 0.03})`;
+
+        glowWarm.style.opacity = (1 - s3In * 0.85).toFixed(3);
+        glowSage.style.opacity = (s3In * 0.95).toFixed(3);
+
+        // --- Scene 1 typing ---
+        const c1 = Math.round(18 * clamp01((t - 0.15) / 0.65));
+        const c2 = Math.round(31 * clamp01((t - 0.9) / 0.95));
+        const c3 = Math.round(63 * clamp01((t - 2.0) / 1.15));
+        const blink = Math.floor(t * 3) % 2 === 0 ? '<span class="cursor"></span>' : "";
+
+        document.getElementById("l1").innerHTML =
+          renderCodeLine1(c1) + (c2 === 0 && t < 3.6 ? blink : "");
+        document.getElementById("l2-text").innerHTML =
+          renderCodeLine2(c2) + (c2 > 0 && c3 === 0 && t < 3.6 ? blink : "");
+        document.getElementById("l3").innerHTML =
+          renderCodeLine3(c3) + (c3 > 0 && t < 3.6 ? blink : "");
+        document.getElementById("hook-hl").style.opacity = easeOut((t - 1.85) / 0.35).toFixed(3);
+
+        // --- Scene 2 failover ---
+        const outage = easeOut((t - 4.35) / 0.35);
+        const reroute = easeOut((t - 4.85) / 0.75);
+        const dl = easeOut((t - 5.2) / 2.4);
+
+        const hfBox = document.getElementById("node-hf-box");
+        const hfDot = document.getElementById("node-hf-dot");
+        const hfSub = document.getElementById("node-hf-sub");
+        const pathHf = document.getElementById("path-hf");
+        if (outage > 0.35) {
+          hfBox.setAttribute("stroke", "rgba(240, 154, 62, 0.55)");
+          hfDot.setAttribute("fill", "#F09A3E");
+          hfSub.textContent = "503 Service Unavailable";
+          hfSub.setAttribute("fill", "#F09A3E");
+          document.getElementById("node-hf").setAttribute("opacity", (1 - reroute * 0.45).toFixed(2));
+          pathHf.setAttribute("stroke", "rgba(240, 154, 62, 0.3)");
+        } else {
+          hfBox.setAttribute("stroke", "rgba(255,255,255,0.1)");
+          hfDot.setAttribute("fill", "#8F8C84");
+          hfSub.textContent = "connecting...";
+          hfSub.setAttribute("fill", "#8F8C84");
+          document.getElementById("node-hf").setAttribute("opacity", "1");
+        }
+
+        const mirrorBox = document.getElementById("node-mirror-box");
+        const mirrorDot = document.getElementById("node-mirror-dot");
+        const mirrorSub = document.getElementById("node-mirror-sub");
+        const activePath = document.getElementById("path-mirror-active");
+        const packet = document.getElementById("packet");
+
+        activePath.setAttribute("stroke-dashoffset", String(480 * (1 - reroute)));
+        document.getElementById("s2-latency").style.opacity = reroute.toFixed(3);
+
+        if (reroute > 0.3) {
+          mirrorBox.setAttribute("stroke", "rgba(52, 199, 137, 0.65)");
+          mirrorDot.setAttribute("fill", "#34C789");
+          mirrorSub.textContent = "streaming · verified chunks";
+          mirrorSub.setAttribute("fill", "#54D19C");
+          const px = 248 + ((t * 1.45) % 1) * 472;
+          packet.setAttribute("cx", px.toFixed(1));
+          packet.setAttribute("opacity", "1");
+        } else {
+          mirrorBox.setAttribute("stroke", "rgba(255,255,255,0.1)");
+          mirrorDot.setAttribute("fill", "#8F8C84");
+          mirrorSub.textContent = "standby · PoA 99.98%";
+          mirrorSub.setAttribute("fill", "#8F8C84");
+          packet.setAttribute("opacity", "0");
+        }
+
+        const pct = Math.round(dl * 100);
+        document.getElementById("stream-pct").textContent = `${pct}%`;
+        document.getElementById("stream-fill").style.width = `${pct}%`;
+        document.getElementById("stream-label").textContent =
+          pct === 100
+            ? "BLAKE3 + SHA-256 verified · 4.68 GB"
+            : "Streaming BLAKE3 + SHA-256 verification";
+
+        // --- Scene 3 seal ring ---
+        const arcProgress = easeOut((t - 8.35) / 0.85);
+        document.getElementById("seal-arc").setAttribute("stroke-dashoffset", String(478 * (1 - arcProgress)));
+      };
+
+      window.renderAt(0);
+    </script>
+  </body>
+</html>
