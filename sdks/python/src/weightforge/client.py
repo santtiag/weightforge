@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -13,6 +14,14 @@ from typing import Any
 
 class WeightForgeError(RuntimeError):
     """Raised when a Registry API call or native weightforge CLI operation fails."""
+
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class ModelNotFoundError(WeightForgeError):
+    """Raised when a requested model or release does not exist in the WeightForge Registry."""
 
 
 class WeightForgeClient:
@@ -40,6 +49,20 @@ class WeightForgeClient:
         try:
             with urllib.request.urlopen(req, timeout=15) as resp:
                 return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            body = ""
+            try:
+                body = exc.read().decode("utf-8", errors="replace").strip()
+            except Exception:
+                pass
+            detail = f": {body}" if body else ""
+            if exc.code == 404:
+                raise ModelNotFoundError(
+                    f"GET {url} failed: HTTP 404{detail}", status_code=404
+                ) from exc
+            raise WeightForgeError(
+                f"GET {url} failed: HTTP {exc.code}{detail}", status_code=exc.code
+            ) from exc
         except Exception as exc:
             raise WeightForgeError(f"GET {url} failed: {exc}") from exc
 
@@ -81,6 +104,9 @@ class WeightForgeClient:
                 "safe_only": "true" if safe_only else None,
             },
         )
+
+    def get_model(self, namespace: str, name: str) -> dict[str, Any]:
+        return self._get_json(f"/v1/models/{namespace}/{name}")
 
     def get_release(self, namespace: str, name: str, version: str) -> dict[str, Any]:
         return self._get_json(f"/v1/models/{namespace}/{name}/releases/{version}")

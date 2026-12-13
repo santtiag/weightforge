@@ -10,8 +10,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  rust-check:
-    name: Rust Format, Clippy & Tests
+  rust-core:
+    name: Rust Core (Apache-2.0) — Format, Clippy & Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,13 +23,83 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Run workspace tests
+      - name: Run workspace tests (unit, E2E, adversarial fuzz, load & chaos)
         run: cargo test --workspace
 
-  infra-validate:
-    name: Validate Dev Docker Compose & OpenAPI
+  rust-enterprise:
+    name: Rust Enterprise (Isolated) — Format, Clippy & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: enterprise/wf-enterprise -> target
+      - name: Check formatting
+        run: cargo fmt --manifest-path enterprise/wf-enterprise/Cargo.toml -- --check
+      - name: Run Clippy
+        run: cargo clippy --manifest-path enterprise/wf-enterprise/Cargo.toml --all-targets -- -D warnings
+      - name: Run enterprise tests
+        run: cargo test --manifest-path enterprise/wf-enterprise/Cargo.toml
+
+  python-sdk:
+    name: Python SDK & huggingface_hub Hook (Live E2E)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build CLI and Registry binaries
+        run: cargo build --bin weightforge --bin weightforge-registry
+      - name: Run Python SDK & huggingface_hub hook tests
+        run: PYTHONPATH=sdks/python/src python3 -m unittest discover -s sdks/python/tests -v
+
+  typescript-sdk:
+    name: TypeScript SDK (Native Ed25519 & JCS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run TypeScript SDK tests
+        run: node --test sdks/typescript/test/*.test.ts
+
+  web-dashboard:
+    name: Web Dashboard (Next.js 15 Typecheck, Tests & Build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm --dir web install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm --dir web typecheck
+      - name: Unit tests
+        run: node --test web/test/web-logic.test.ts
+      - name: Production build
+        run: pnpm --dir web build
+
+  infra-observability-and-opencore:
+    name: Infra, Observability & Open-Core Boundary
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Validate docker-compose.dev.yml
         run: docker compose -f deploy/docker-compose.dev.yml config --quiet
+      - name: Validate Grafana dashboard JSON
+        run: python3 -c 'import json; json.load(open("deploy/observability/grafana-dashboard.json"))'
+      - name: Enforce Open-Core boundary (zero enterprise imports in Apache-2.0 crates)
+        run: "! grep -rn 'wf-enterprise' crates/"

@@ -1,0 +1,21 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: weightforge-registry
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["weightforge-registry:8080"]
+        labels:
+          service: weightforge-registry
+
+  - job_name: weightforge-mirror
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["weightforge-mirror:8790"]
+        labels:
+          service: weightforge-mirror

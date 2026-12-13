@@ -1,0 +1,55 @@
+groups:
+  - name: weightforge-slo-alerts
+    rules:
+      - alert: WeightForgeTargetDown
+        expr: up{job=~"weightforge-.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "WeightForge service {{ $labels.job }} is down"
+          description: "Instance {{ $labels.instance }} has failed Prometheus scrapes for >1 minute."
+
+      - alert: RegistryHighErrorRate
+        expr: |
+          sum(rate(weightforge_registry_http_requests_total{status_class="5xx"}[5m]))
+          /
+          clamp_min(sum(rate(weightforge_registry_http_requests_total[5m])), 1)
+          > 0.01
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "WeightForge Registry 5xx error rate > 1%"
+          description: "5xx ratio breached 1% SLO over a 5-minute window."
+
+      - alert: RegistryP99LatencyBreach
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum(rate(weightforge_registry_http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "WeightForge Registry p99 latency > 500ms"
+          description: "Investigate PostgreSQL connection pool or IPFS pinning timeouts."
+
+      - alert: MirrorPoaFailureSpike
+        expr: increase(weightforge_mirror_poa_challenges_total{outcome!="ok"}[10m]) > 3
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Mirror Proof-of-Availability failures detected"
+          description: "Mirror {{ $labels.instance }} failed >3 PoA challenges in 10m; inspect disk health / CAS bit-rot."
+
+      - alert: RegistryDenylistSpike
+        expr: increase(weightforge_registry_denylist_blocks_total[15m]) > 5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Spike in HTTP 451 denylist publish blocks"
+          description: "Multiple publish attempts matched the signed denylist; review audit logs."

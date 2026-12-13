@@ -33,4 +33,5 @@ wf-crypto.workspace = true
 wf-schema.workspace = true
 
 [dev-dependencies]
+futures.workspace = true
 tower.workspace = true

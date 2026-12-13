@@ -44,17 +44,24 @@ struct Args {
     /// Namespace(s) to selectively replicate from the Registry.
     #[arg(long = "replicate-namespace")]
     replicate_namespaces: Vec<String>,
+
+    /// Structured log output format (`pretty` or `json`).
+    #[arg(long, default_value = "pretty", env = "WEIGHTFORGE_LOG_FORMAT")]
+    log_format: String,
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
-        .init();
-
     let args = Args::parse();
+    let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    if args.log_format.eq_ignore_ascii_case("json") {
+        tracing_subscriber::fmt()
+            .json()
+            .with_env_filter(env_filter)
+            .init();
+    } else {
+        tracing_subscriber::fmt().with_env_filter(env_filter).init();
+    }
     let home = args
         .home
         .unwrap_or_else(|| LocalStore::default_home().join("mirror"));

@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1.7
+FROM rust:1.85-bookworm AS builder
+WORKDIR /src
+
+COPY Cargo.toml Cargo.lock ./
+COPY crates/ crates/
+COPY spec/ spec/
+
+RUN cargo build --release --bin weightforge-mirror
+
+FROM debian:bookworm-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --create-home weightforge \
+    && mkdir -p /var/lib/weightforge/mirror \
+    && chown -R weightforge:weightforge /var/lib/weightforge
+
+COPY --from=builder /src/target/release/weightforge-mirror /usr/local/bin/weightforge-mirror
+
+USER weightforge
+ENV WEIGHTFORGE_MIRROR_HOME=/var/lib/weightforge/mirror \
+    WEIGHTFORGE_LOG_FORMAT=json \
+    RUST_LOG=info
+
+EXPOSE 8790
+VOLUME ["/var/lib/weightforge/mirror"]
+HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8790/v1/mirror/health || exit 1
+
+ENTRYPOINT ["/usr/local/bin/weightforge-mirror", "--bind", "0.0.0.0:8790"]

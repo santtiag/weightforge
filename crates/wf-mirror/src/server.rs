@@ -1,8 +1,10 @@
+use crate::metrics::MirrorMetrics;
 use crate::poa::{PoaChallenge, PoaChallengeResponse};
 use axum::body::Body;
-use axum::extract::{Path as AxumPath, State};
-use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::Response;
+use axum::extract::{Extension, Path as AxumPath, Request, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{Value, json};
@@ -28,12 +30,48 @@ pub struct MirrorNodeState {
 }
 
 pub fn build_mirror_router(state: MirrorNodeState) -> Router {
+    build_mirror_router_with_metrics(state, Arc::new(MirrorMetrics::new()))
+}
+
+pub fn build_mirror_router_with_metrics(
+    state: MirrorNodeState,
+    metrics: Arc<MirrorMetrics>,
+) -> Router {
     Router::new()
+        .route("/metrics", get(mirror_metrics))
         .route("/v1/mirror/health", get(mirror_health))
         .route("/v1/mirror/poa", post(handle_poa))
         .route("/v1/cas/blake3/{prefix}/{digest}", get(serve_cas_blob))
+        .layer(Extension(metrics.clone()))
+        .layer(middleware::from_fn_with_state(metrics, mirror_metrics_mw))
         .layer(CorsLayer::permissive())
         .with_state(state)
+}
+
+async fn mirror_metrics_mw(
+    State(metrics): State<Arc<MirrorMetrics>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let is_scrape = req.uri().path() == "/metrics";
+    let started = Instant::now();
+    let resp = next.run(req).await;
+    if !is_scrape {
+        metrics.record_http_duration(started.elapsed().as_secs_f64());
+    }
+    resp
+}
+
+async fn mirror_metrics(Extension(metrics): Extension<Arc<MirrorMetrics>>) -> Response {
+    (
+        StatusCode::OK,
+        [(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("text/plain; version=0.0.4; charset=utf-8"),
+        )],
+        metrics.render_prometheus(),
+    )
+        .into_response()
 }
 
 async fn mirror_health(State(state): State<MirrorNodeState>) -> Json<Value> {
@@ -48,6 +86,7 @@ async fn mirror_health(State(state): State<MirrorNodeState>) -> Json<Value> {
 
 async fn handle_poa(
     State(state): State<MirrorNodeState>,
+    Extension(metrics): Extension<Arc<MirrorMetrics>>,
     Json(challenge): Json<PoaChallenge>,
 ) -> Result<Json<PoaChallengeResponse>, StatusCode> {
     let started = Instant::now();
@@ -58,8 +97,12 @@ async fn handle_poa(
     let blob_path = state
         .store
         .blob_path(&challenge.artifact_blake3)
-        .map_err(|_| StatusCode::BAD_REQUEST)?;
+        .map_err(|_| {
+            metrics.record_poa_error();
+            StatusCode::BAD_REQUEST
+        })?;
     if !blob_path.exists() {
+        metrics.record_poa_not_found();
         return Err(StatusCode::NOT_FOUND);
     }
 
@@ -72,7 +115,10 @@ async fn handle_poa(
             challenge.byte_length,
             &challenge.nonce_hex,
         )
-        .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?
+        .map_err(|_| {
+            metrics.record_poa_error();
+            StatusCode::UNPROCESSABLE_ENTITY
+        })?
     };
 
     let sign_payload = json!({
@@ -89,6 +135,7 @@ async fn handle_poa(
     .and_then(|env| env.signatures.into_iter().next().map(|s| s.sig))
     .unwrap_or_default();
 
+    metrics.record_poa_ok();
     Ok(Json(PoaChallengeResponse {
         challenge_id: challenge.challenge_id,
         mirror_id: state.mirror_id,
@@ -101,6 +148,7 @@ async fn handle_poa(
 
 async fn serve_cas_blob(
     State(state): State<MirrorNodeState>,
+    Extension(metrics): Extension<Arc<MirrorMetrics>>,
     AxumPath((prefix, digest)): AxumPath<(String, String)>,
     headers: HeaderMap,
 ) -> Response {
@@ -149,6 +197,7 @@ async fn serve_cas_blob(
             .unwrap();
     }
 
+    metrics.record_cas_served(partial, len);
     if partial {
         Response::builder()
             .status(StatusCode::PARTIAL_CONTENT)

@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1.7
+FROM rust:1.85-bookworm AS builder
+WORKDIR /src
+
+COPY Cargo.toml Cargo.lock ./
+COPY crates/ crates/
+COPY spec/ spec/
+
+RUN cargo build --release --bin weightforge-registry
+
+FROM debian:bookworm-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --create-home weightforge
+
+COPY --from=builder /src/target/release/weightforge-registry /usr/local/bin/weightforge-registry
+
+USER weightforge
+ENV WEIGHTFORGE_BIND=0.0.0.0:8080 \
+    WEIGHTFORGE_LOG_FORMAT=json \
+    RUST_LOG=info
+
+EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8080/v1/health || exit 1
+
+ENTRYPOINT ["/usr/local/bin/weightforge-registry"]

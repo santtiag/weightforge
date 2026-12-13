@@ -8,15 +8,23 @@ import subprocess
 import tempfile
 import threading
 import time
+import types
 import unittest
 from pathlib import Path
 
 from weightforge import (
+    ModelNotFoundError,
+    SecurityPolicyError,
     WeightForgeClient,
+    WeightForgeError,
     canonical_jcs_bytes,
     canonical_jcs_str,
     dsse_pae,
+    huggingface_patched,
     hydrate_hf_cache,
+    is_huggingface_patched,
+    patch_huggingface,
+    unpatch_huggingface,
     vllm_engine_args,
 )
 
@@ -254,10 +262,131 @@ class TestPythonSdk(unittest.TestCase):
                 )
                 self.assertEqual(vllm_args["served_model_name"], "pysdk/demo:1.0.0")
                 self.assertEqual(vllm_args["trust_remote_code"], False)
+
+                # Exercise live drop-in huggingface_hub hook with zero upstream HF calls
+                upstream_calls: list[tuple[str, str]] = []
+                fake_hf = types.ModuleType("huggingface_hub")
+
+                def orig_snapshot_download(repo_id: str, **kwargs):
+                    upstream_calls.append(("snapshot_download", repo_id))
+                    return f"upstream://{repo_id}"
+
+                def orig_hf_hub_download(repo_id: str, filename: str, **kwargs):
+                    upstream_calls.append(("hf_hub_download", f"{repo_id}/{filename}"))
+                    return f"upstream://{repo_id}/{filename}"
+
+                fake_hf.snapshot_download = orig_snapshot_download  # type: ignore[attr-defined]
+                fake_hf.hf_hub_download = orig_hf_hub_download  # type: ignore[attr-defined]
+
+                with huggingface_patched(
+                    client=client,
+                    cache_dir=tmp_path / "hook_cache",
+                    fallback_to_hf=False,
+                    module=fake_hf,
+                ):
+                    self.assertTrue(is_huggingface_patched())
+                    snap_path = Path(fake_hf.snapshot_download("pysdk/demo"))
+                    self.assertEqual((snap_path / "model.safetensors").read_bytes(), weights)
+                    self.assertEqual((snap_path / "config.json").read_bytes(), cfg)
+
+                    local_out = tmp_path / "hook_local_dir"
+                    cfg_path = Path(
+                        fake_hf.hf_hub_download("pysdk/demo", "config.json", local_dir=local_out)
+                    )
+                    self.assertEqual(cfg_path, local_out / "config.json")
+                    self.assertEqual(cfg_path.read_bytes(), cfg)
+                    self.assertEqual(upstream_calls, [])
+
+                self.assertFalse(is_huggingface_patched())
             finally:
                 reg_proc.terminate()
                 reg_proc.wait(timeout=5)
                 httpd.shutdown()
+
+    def test_hf_hook_strict_mode_vs_fallback_and_never_bypasses_security_errors(self) -> None:
+        class StubClient(WeightForgeClient):
+            def __init__(self, mode: str) -> None:
+                super().__init__(registry_url="http://127.0.0.1:1")
+                self.mode = mode
+
+            def get_model(self, namespace: str, name: str):
+                if self.mode == "not_found":
+                    raise ModelNotFoundError("HTTP 404 not found", status_code=404)
+                return {"namespace": namespace, "name": name, "releases": [{"version": "1.0.0"}]}
+
+            def pull(self, reference: str, **kwargs):
+                if self.mode == "security_error":
+                    raise WeightForgeError("HTTP 451 denylist: blocked by security policy")
+                raise AssertionError("unexpected pull")
+
+        upstream_calls: list[str] = []
+        fake_hf = types.ModuleType("huggingface_hub")
+        fake_hf.snapshot_download = lambda repo_id, **kw: (  # type: ignore[attr-defined]
+            upstream_calls.append(repo_id) or f"upstream://{repo_id}"
+        )
+        fake_hf.hf_hub_download = lambda repo_id, filename, **kw: (  # type: ignore[attr-defined]
+            upstream_calls.append(f"{repo_id}/{filename}") or f"upstream://{repo_id}/{filename}"
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Strict enterprise mode (fallback_to_hf=False) rejects unregistered repos
+            with huggingface_patched(
+                client=StubClient("not_found"),
+                cache_dir=Path(tmp) / "c1",
+                fallback_to_hf=False,
+                module=fake_hf,
+            ):
+                with self.assertRaises(ModelNotFoundError):
+                    fake_hf.snapshot_download("unknown/model")
+                self.assertEqual(upstream_calls, [])
+
+            # 2. Fallback mode (fallback_to_hf=True) delegates unregistered repos to upstream HF
+            with huggingface_patched(
+                client=StubClient("not_found"),
+                cache_dir=Path(tmp) / "c2",
+                fallback_to_hf=True,
+                module=fake_hf,
+            ):
+                res = fake_hf.snapshot_download("unknown/model")
+                self.assertEqual(res, "upstream://unknown/model")
+                self.assertEqual(upstream_calls, ["unknown/model"])
+
+            # 3. Security/denylist/tamper errors NEVER fall back even when fallback_to_hf=True
+            upstream_calls.clear()
+            with huggingface_patched(
+                client=StubClient("security_error"),
+                cache_dir=Path(tmp) / "c3",
+                fallback_to_hf=True,
+                module=fake_hf,
+            ):
+                with self.assertRaises(SecurityPolicyError):
+                    fake_hf.snapshot_download("evil/model")
+                with self.assertRaises(SecurityPolicyError):
+                    fake_hf.hf_hub_download("evil/model", "../etc/passwd")
+                self.assertEqual(upstream_calls, [])
+
+    def test_hf_hook_patch_and_unpatch_restores_originals(self) -> None:
+        fake_hf = types.ModuleType("huggingface_hub")
+
+        def orig_snap(repo_id: str, **kw):
+            return f"orig-snap:{repo_id}"
+
+        def orig_dl(repo_id: str, filename: str, **kw):
+            return f"orig-dl:{repo_id}:{filename}"
+
+        fake_hf.snapshot_download = orig_snap  # type: ignore[attr-defined]
+        fake_hf.hf_hub_download = orig_dl  # type: ignore[attr-defined]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            patch_huggingface(cache_dir=tmp, module=fake_hf)
+            self.assertTrue(is_huggingface_patched())
+            self.assertIsNot(fake_hf.snapshot_download, orig_snap)
+            self.assertIsNot(fake_hf.hf_hub_download, orig_dl)
+
+            unpatch_huggingface()
+            self.assertFalse(is_huggingface_patched())
+            self.assertIs(fake_hf.snapshot_download, orig_snap)
+            self.assertIs(fake_hf.hf_hub_download, orig_dl)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 use crate::error::RegistryError;
 use crate::ipfs::IpfsClient;
+use crate::metrics::RegistryMetrics;
 use crate::models::{
     AttestationsResponse, FederationLogResponse, HealthResponse, MirrorsResponse, ModelDetail,
     PublishReleaseResponse, RegisterMirrorRequest, ReleaseResolution, SearchQuery, SearchResponse,
@@ -7,14 +8,16 @@ use crate::models::{
 };
 use crate::repo::{NewReleaseRecord, RegistryRepository};
 use crate::transparency::build_signed_checkpoint;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use chrono::Utc;
 use serde::Deserialize;
 use std::sync::Arc;
+use std::time::Instant;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 use wf_crypto::{
@@ -49,7 +52,12 @@ fn default_log_limit() -> i64 {
 }
 
 pub fn build_router(state: AppState) -> Router {
+    build_router_with_metrics(state, Arc::new(RegistryMetrics::new()))
+}
+
+pub fn build_router_with_metrics(state: AppState, metrics: Arc<RegistryMetrics>) -> Router {
     Router::new()
+        .route("/metrics", get(get_metrics))
         .route("/v1/health", get(get_health))
         .route("/v1/models", get(search_models))
         .route("/v1/models/{namespace}/{name}", get(get_model))
@@ -83,9 +91,37 @@ pub fn build_router(state: AppState) -> Router {
             axum::routing::post(update_mirror_poa),
         )
         .route("/v1/denylist", get(get_denylist).put(put_denylist))
+        .layer(Extension(metrics.clone()))
+        .layer(middleware::from_fn_with_state(metrics, metrics_middleware))
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state)
+}
+
+async fn metrics_middleware(
+    State(metrics): State<Arc<RegistryMetrics>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let is_metrics_scrape = req.uri().path() == "/metrics";
+    let started = Instant::now();
+    let resp = next.run(req).await;
+    if !is_metrics_scrape {
+        metrics.record_http(resp.status().as_u16(), started.elapsed().as_secs_f64());
+    }
+    resp
+}
+
+async fn get_metrics(Extension(metrics): Extension<Arc<RegistryMetrics>>) -> Response {
+    (
+        StatusCode::OK,
+        [(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("text/plain; version=0.0.4; charset=utf-8"),
+        )],
+        metrics.render_prometheus(),
+    )
+        .into_response()
 }
 
 async fn get_health(State(state): State<AppState>) -> Json<HealthResponse> {
@@ -126,6 +162,7 @@ async fn get_model(
 
 async fn publish_release(
     State(state): State<AppState>,
+    Extension(metrics): Extension<Arc<RegistryMetrics>>,
     Path((namespace, name)): Path<(String, String)>,
     Json(envelope): Json<DsseEnvelopeV1>,
 ) -> Result<(StatusCode, Json<PublishReleaseResponse>), RegistryError> {
@@ -166,19 +203,21 @@ async fn publish_release(
     }
 
     let digest = format!("blake3:{}", blake3_hex(&canonical));
-    if let Some(stored_deny) = state.repo.get_denylist().await? {
-        if let Some(hit) = stored_deny.doc.match_manifest(&digest, &manifest) {
-            return Err(RegistryError::Denylisted(format!(
-                "blocked by {} ({:?}): {}",
-                stored_deny.doc.authority, hit.reason_code, hit.summary
-            )));
-        }
+    if let Some(stored_deny) = state.repo.get_denylist().await?
+        && let Some(hit) = stored_deny.doc.match_manifest(&digest, &manifest)
+    {
+        metrics.record_denylist_block();
+        return Err(RegistryError::Denylisted(format!(
+            "blocked by {} ({:?}): {}",
+            stored_deny.doc.authority, hit.reason_code, hit.summary
+        )));
     }
     let now = Utc::now();
 
     let trust_tier = match state.repo.get_namespace_trust(&namespace).await? {
         Some(stored) => {
             verify_manifest_with_trust_doc(&envelope, &stored.doc, now).map_err(|e| {
+                metrics.record_publish_rejected();
                 RegistryError::Unauthorized(format!(
                     "signature verification against namespace '{namespace}' trust doc failed: {e}"
                 ))
@@ -210,6 +249,7 @@ async fn publish_release(
         })
         .await?;
 
+    metrics.record_publish_accepted();
     Ok((
         StatusCode::CREATED,
         Json(PublishReleaseResponse {
@@ -434,8 +474,10 @@ async fn put_namespace_trust(
 
 async fn get_checkpoint(
     State(state): State<AppState>,
+    Extension(metrics): Extension<Arc<RegistryMetrics>>,
 ) -> Result<Json<TransparencyCheckpoint>, RegistryError> {
     let entries = state.repo.list_log_entries(0, 10_000).await?;
+    metrics.record_checkpoint();
     Ok(Json(build_signed_checkpoint(&entries, &state.node_key)))
 }
 
@@ -470,6 +512,7 @@ async fn register_mirror(
 
 async fn update_mirror_poa(
     State(state): State<AppState>,
+    Extension(metrics): Extension<Arc<RegistryMetrics>>,
     Path(mirror_id): Path<String>,
     Json(req): Json<UpdateMirrorPoaRequest>,
 ) -> Result<StatusCode, RegistryError> {
@@ -480,6 +523,7 @@ async fn update_mirror_poa(
         )));
     }
     state.repo.update_mirror_poa(&mirror_id, &req).await?;
+    metrics.record_poa_update();
     Ok(StatusCode::OK)
 }
 

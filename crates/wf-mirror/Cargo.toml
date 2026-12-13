@@ -32,5 +32,6 @@ wf-storage.workspace = true
 wf-transport.workspace = true
 
 [dev-dependencies]
+futures.workspace = true
 tempfile.workspace = true
 wf-registry.workspace = true

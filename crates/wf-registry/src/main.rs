@@ -40,17 +40,24 @@ struct Args {
     /// Optional path to Ed25519 node signing key for Transparency Log checkpoints.
     #[arg(long, env = "WEIGHTFORGE_NODE_KEY")]
     node_key: Option<PathBuf>,
+
+    /// Structured log output format (`pretty` or `json`).
+    #[arg(long, default_value = "pretty", env = "WEIGHTFORGE_LOG_FORMAT")]
+    log_format: String,
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
-        .init();
-
     let args = Args::parse();
+    let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    if args.log_format.eq_ignore_ascii_case("json") {
+        tracing_subscriber::fmt()
+            .json()
+            .with_env_filter(env_filter)
+            .init();
+    } else {
+        tracing_subscriber::fmt().with_env_filter(env_filter).init();
+    }
 
     let repo: Arc<dyn RegistryRepository> = if args.database_url.starts_with("postgres://")
         || args.database_url.starts_with("postgresql://")
